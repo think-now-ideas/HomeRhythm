@@ -3,7 +3,9 @@
 ## 0.10.0 – UI v2 (in Arbeit)
 - **Neu: Umschalter „UI v1 | UI v2“** oben in der Karte. Die Wahl merkt sich jedes Gerät/jeder Browser; Karten-Option `ui: v1` oder `ui: v2`. Standard: UI v2.
 - **UI v1** ist die bisherige Karte, unverändert.
-- **UI v2** (eigene Datei `www/home-rhythm-v2.js`, wird bei Bedarf nachgeladen): gegliedert nach Raum und Zeit – Haus · Räume · Abläufe · Einrichtung. Bisher fertig: **Haus** mit Kacheln oder Zeilen, Tagesband je Raum, „Meldungen“ (Jetzt handeln · Ansehen · Aufräumen) statt der Zähler, höchstens ein Wort-Etikett je Raum, Filter, Etagen zuklappbar, „Als Nächstes“, Bedien-Fenster über das Symbol. Räume, Abläufe und Einrichtung folgen.
+- **UI v2** (eigene Datei `www/home-rhythm-v2.js`, wird bei Bedarf nachgeladen): gegliedert nach Raum und Zeit – Haus · Räume · Abläufe · Einrichtung. Bisher fertig: **Haus** mit Kacheln oder Zeilen, Tagesband je Raum, „Meldungen“ (Jetzt handeln · Ansehen · Aufräumen) statt der Zähler, höchstens ein Wort-Etikett je Raum, Filter, Etagen zuklappbar, „Als Nächstes“, Bedien-Fenster über das Symbol. Abläufe und Einrichtung folgen.
+- **UI v2 – Räume:** Raumliste links (Etagen, 🔥, Etikett, Ist), rechts der Raum mit „Bedienen“, Ist/Soll/Stufe und Grund. **Zeitband gestern bis morgen** (Handy: ±12 Stunden): Soll-Stufen aus dem Plan, Ist-Linie und „heizt“ aus dem HA-Verlauf, Punkte für Änderungen von außen und von Hand; Abschnitt oder Punkt antippen erklärt ihn. Darunter die geheizten Stunden (24 h, heute). **Reiter Plan:** Stufen-Temperaturen mit −/+, Wochenbalken Mo–Fr · Samstag · So/Feiertag, Abschnitt antippen zum Ändern (von, bis, Stufe, löschen; im Zeitband gestrichelt), Lücke antippen für einen neuen Abschnitt, „= Mo–Fr“, Stufe außerhalb der Zeiten. **Gesammelt speichern** (Leiste „Geändert · Verwerfen · Speichern“). Reiter Regeln, Geräte, Klima und Mehr folgen.
+- `home_rhythm/state`: Hand-Änderung mit Beginn (`manual.since`).
 - Raumkarten und Knöpfe im Dashboard zeigen vorerst UI v1.
 
 ## 0.9.17 – Funk-Zuverlässigkeit

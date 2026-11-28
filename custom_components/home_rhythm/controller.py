@@ -2231,6 +2231,7 @@ class HomeRhythmController:
                         "temperature": m.temperature,
                         "hvac_mode": m.hvac_mode,
                         "until": m.until.isoformat(),
+                        "since": m.since.isoformat() if m.since else None,  # 0.10.0: Punkt „H“ im Zeitband
                         "source": m.source,
                     }
                     if m

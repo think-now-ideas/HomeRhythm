@@ -4443,6 +4443,7 @@
     _onChange(e) {
       const t = e.target, a = t.dataset && t.dataset.a;
       if (!a) return;
+      if (this._uiVersion() === "v2" && this._v2Change && this._v2Change(a, t)) return;  // 0.10.0
       if (this._flowChange(a, t)) return;
       if (a === "lvldef") {
         const defs = this._levelDraft || (this._levelDraft = clone(this._data.level_defs)), def = defs[t.dataset.k], f = t.dataset.f;
