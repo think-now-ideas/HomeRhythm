@@ -1,6 +1,9 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.9.17";
+  const VERSION = "0.10.0";
+  // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
+  const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
+  let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
   const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
   const DAY_TYPES = [["wd", "Mo–Fr"], ["sa", "Samstag"], ["so", "So / Feiertag"]];
   const COLORS = {
@@ -96,6 +99,9 @@
   const hhmm = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
   const STYLE = `
+    .uisw{display:inline-flex;background:var(--secondary-background-color);border-radius:10px;padding:3px;margin-left:8px;vertical-align:middle}
+    .uisw button{border:0;background:none;font:inherit;font-size:13px;padding:4px 10px;border-radius:8px;color:var(--secondary-text-color);cursor:pointer;min-height:32px}
+    .uisw button.on{background:var(--card-background-color,#fff);color:var(--primary-color);box-shadow:0 1px 2px rgba(0,0,0,.12)}
     :host { display:block; --hr-gap:12px; }
     * { box-sizing:border-box; }
     ha-card { overflow:hidden; background:none; box-shadow:none; border:none; }
@@ -1104,6 +1110,28 @@
     }
     get _admin() { return !!(this._hass && this._hass.user && this._hass.user.is_admin); }
 
+    // ------------------------------------------------------------ 0.10.0: UI v1 / UI v2
+    /** Gewählte Ansicht: je Gerät/Browser gemerkt, sonst Karten-Option `ui:`, sonst UI v2. Raumkarten bleiben vorerst v1. */
+    _uiVersion() {
+      if (this._roomMode) return "v1";
+      const p = this._pref("ui", null);
+      if (p === "v1" || p === "v2") return p;
+      const c = this._config && this._config.ui;
+      return c === "v1" ? "v1" : "v2";
+    }
+    _loadV2() {
+      if (!V2_LOAD) {
+        V2_LOAD = import(new URL(`home-rhythm-v2.js?v=${VERSION}`, SCRIPT_URL).href)
+          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION }); window.dispatchEvent(new Event("home-rhythm-v2")); })
+          .catch((e) => { console.error("HomeRhythm: UI v2 nicht geladen", e); V2_LOAD = Promise.reject(e); window.dispatchEvent(new Event("home-rhythm-v2-failed")); });
+      }
+      if (!this._v2Listen) {
+        this._v2Listen = true;
+        window.addEventListener("home-rhythm-v2", () => this._render());
+        window.addEventListener("home-rhythm-v2-failed", () => { this._v2Failed = true; this._render(); });
+      }
+    }
+
     // ------------------------------------------------------------ Rendern
     _render() {
       const main = this.shadowRoot.getElementById("main");
@@ -1119,6 +1147,13 @@
         main.innerHTML = this._knopf ? this._knopfHtml() : this._roomCardHtml();
         return;
       }
+      // 0.10.0: UI v2 (eigene Datei, nachgeladen). Bis sie da ist: kurzer Hinweis; scheitert das Laden: UI v1.
+      if (this._uiVersion() === "v2" && !this._v2Failed) {
+        if (HomeRhythmCard.prototype._v2Html) { main.innerHTML = this._v2Html(null, { WORDMARK, LOGO, COLORS, VERSION }); return; }
+        this._loadV2();
+        main.innerHTML = `<div class="empty">Lade UI v2 …</div>`;
+        return;
+      }
       const tabs = [["overview", "Übersicht", "Übersicht"], ["heat", "Heizung & Klima", "Heizung"], ["flows", "Abläufe", "Abläufe"], ["devices", "Geräte", "Geräte"], ["radio", "Funk", "Funk"], ["setup", "Einrichtung", "Setup"]];
       const views = { overview: () => this._reqBanner() + this._headerHtml()
           + `<div class="ovgrid"><div class="ovleft" id="ovleft">${this._ovStateHtml()}</div><div class="ovright" id="ovright">${this._timelineHtml()}</div></div>`, heat: () => this._overviewHtml(),
@@ -1126,7 +1161,8 @@
       main.innerHTML = `
         <div class="top">
           <div class="title">${this._config.title ? `${LOGO}${esc(this._config.title)}` : WORDMARK}
-            ${this._admin ? `<button class="gear" data-a="nav" data-v="/config/integrations/integration/home_rhythm" title="HomeRhythm in Home Assistant konfigurieren (Hausmodi, Energie)">⚙️</button>` : ""}</div>
+            ${this._admin ? `<button class="gear" data-a="nav" data-v="/config/integrations/integration/home_rhythm" title="HomeRhythm in Home Assistant konfigurieren (Hausmodi, Energie)">⚙️</button>` : ""}
+            <span class="uisw" role="group" aria-label="Ansicht"><button data-a="uiset" data-v="v1" class="on">UI v1</button><button data-a="uiset" data-v="v2">UI v2</button></span></div>
           <div class="tabs">${tabs.map(([k, n, sh]) => `<button data-a="tab" data-v="${k}" class="${this._tab === k ? "on" : ""}"><span class="l">${n}</span><span class="s">${sh}</span></button>`).join("")}</div>
         </div>
         ${(views[this._tab] || views.overview)()}`;
@@ -4306,6 +4342,8 @@
       const t = e.target.closest("[data-a]");
       if (!t) { if (this._pick && !e.target.closest(".epick")) this._closePick(); return; }
       const a = t.dataset.a, v = t.dataset.v;
+      if (a === "uiset") { this._setPref("ui", v); this._render(); return; }  // 0.10.0
+      if (this._uiVersion() === "v2" && this._v2Click && await this._v2Click(a, v, t, e)) return;
       if (await this._qClick(a, v, t, e)) return;
       if (await this._tdClick(a, v, t, e)) return;
       if (await this._flowClick(a, v, t, e)) return;

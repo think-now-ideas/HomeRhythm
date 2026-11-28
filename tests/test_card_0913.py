@@ -26,6 +26,7 @@ body { margin:0; }
 .section { margin-top:64px; transform:translateZ(0); overflow:hidden; display:grid; grid-template-columns:repeat(12,1fr); grid-auto-rows:56px; gap:8px; width:520px; }
 .section > * { grid-column: span 6; }
 </style><script>customElements.define("ha-icon", class extends HTMLElement {});</script>
+<script>localStorage.setItem("home_rhythm_prefs", JSON.stringify({ ui: "v1" }));  // 0.10.0: diese Tests prüfen UI v1</script>
 <script>%CARD%</script></head><body><div class="hdr"></div><div class="section" id="sec"></div>
 <script>
 window.CALLS = {}; window.SUBS = 0; window.NAV = [];

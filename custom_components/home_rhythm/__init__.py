@@ -14,7 +14,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CARD_URL, DOMAIN, VERSION
+from .const import CARD_URL, DOMAIN, V2_URL, VERSION
 from .controller import HomeRhythmController
 from .runner import FlowRunner
 from .websocket_api import async_register_websocket
@@ -28,9 +28,10 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Karte bereitstellen und Websocket-Befehle registrieren (einmalig)."""
     hass.data.setdefault(DOMAIN, {})
-    card = Path(__file__).parent / "www" / "home-rhythm-card.js"
+    www = Path(__file__).parent / "www"
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL, str(card), cache_headers=False)]
+        [StaticPathConfig(CARD_URL, str(www / "home-rhythm-card.js"), cache_headers=False),
+         StaticPathConfig(V2_URL, str(www / "home-rhythm-v2.js"), cache_headers=False)]
     )
     # Karte global laden, damit sie ohne manuelle Ressource im Dashboard verfügbar ist.
     add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")

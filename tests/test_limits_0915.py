@@ -127,7 +127,8 @@ CARD = Path(__file__).parent.parent / "custom_components" / "home_rhythm" / "www
 @pytest.fixture
 async def card(tmp_path):
     html = tmp_path / "p.html"
-    html.write_text("<!doctype html><meta charset='utf-8'><script>customElements.define('ha-icon', class extends HTMLElement {});</script><script>"
+    html.write_text("<!doctype html><meta charset='utf-8'><script>customElements.define('ha-icon', class extends HTMLElement {});"
+                    "localStorage.setItem('home_rhythm_prefs', JSON.stringify({ ui: 'v1' }));</script><script>"  # 0.10.0: UI v1
                     + CARD.read_text(encoding="utf-8") + "</script><body><home-rhythm-card id='c'></home-rhythm-card></body>", encoding="utf-8")
     async with pw.async_playwright() as p:
         try:

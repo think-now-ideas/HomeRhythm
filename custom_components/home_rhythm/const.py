@@ -1,7 +1,7 @@
 """Konstanten für HomeRhythm."""
 
 DOMAIN = "home_rhythm"
-VERSION = "0.9.17"
+VERSION = "0.10.0"
 
 CONF_SEASON_ENTITY = "season_entity"
 CONF_WINTER_VALUES = "winter_values"
@@ -63,6 +63,7 @@ SIGNAL_UPDATED = f"{DOMAIN}_updated_signal"
 SIGNAL_FLOWS = f"{DOMAIN}_flows_changed"  # Abläufe gespeichert/gelöscht → HA-Schalter der Zeitpläne abgleichen
 
 CARD_URL = f"/{DOMAIN}/home-rhythm-card.js"
+V2_URL = f"/{DOMAIN}/home-rhythm-v2.js"  # UI v2 (0.10.0), von der Karte nachgeladen
 
 # Nach eigenem Befehl so lange keine Hand-Änderung erkennen (träge Geräte wie Fritz!DECT).
 GRACE_SECONDS = 180

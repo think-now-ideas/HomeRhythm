@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.10.0 – UI v2 (in Arbeit)
+- **Neu: Umschalter „UI v1 | UI v2“** oben in der Karte. Die Wahl merkt sich jedes Gerät/jeder Browser; Karten-Option `ui: v1` oder `ui: v2`. Standard: UI v2.
+- **UI v1** ist die bisherige Karte, unverändert.
+- **UI v2** (eigene Datei `www/home-rhythm-v2.js`, wird bei Bedarf nachgeladen): gegliedert nach Raum und Zeit – Haus · Räume · Abläufe · Einrichtung. Bisher fertig: **Haus** mit Kacheln oder Zeilen, Tagesband je Raum, „Meldungen“ (Jetzt handeln · Ansehen · Aufräumen) statt der Zähler, höchstens ein Wort-Etikett je Raum, Filter, Etagen zuklappbar, „Als Nächstes“, Bedien-Fenster über das Symbol. Räume, Abläufe und Einrichtung folgen.
+- Raumkarten und Knöpfe im Dashboard zeigen vorerst UI v1.
+
 ## 0.9.17 – Funk-Zuverlässigkeit
 - **Neuer Reiter „Funk“:** alle Thermostate in einer Liste, auffällige oben – wie viele Befehle (Sollwert/Modus)
   rechtzeitig ankamen, wie viele Raumwerte ankamen, längste Verzögerung, wie oft und wie lange „nicht erreichbar“,
