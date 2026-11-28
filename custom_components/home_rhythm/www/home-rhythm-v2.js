@@ -90,12 +90,17 @@ const CSS = `
   .v2 .vhint{color:var(--v2sub);font-size:13px}
   .v2 .save{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;border:1px solid var(--v2line);border-radius:12px;padding:8px 10px;margin-top:12px;background:var(--card-background-color,#fff);box-shadow:0 -2px 8px rgba(0,0,0,.08)}
   .v2 .save .err{color:var(--v2err);font-size:13.5px}
+  .v2 .v2set{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
+  .v2 .v2box{border:1px solid var(--v2line);border-radius:12px;padding:10px 12px;min-width:0}.v2 .v2box h3{margin:0 0 8px;font-size:15px}
+  .v2 .v2box h3.step{margin:0 0 8px;font-size:15px}.v2 .v2box h3.step b{display:none}.v2 .v2set > .sec{border:1px solid var(--v2line);border-radius:12px;padding:10px 12px;margin:0;grid-column:1/-1}
   .v2.narrow .rgrid{grid-template-columns:1fr}.v2.narrow .rlist{display:none}.v2.narrow .pdt{grid-template-columns:78px minmax(0,1fr)}
 `;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const num = (v, d = 1) => (v == null || v === "" || isNaN(v) ? "–" : Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const hm = (iso) => { if (!iso) return ""; const d = new Date(iso); return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); };
+/** Schrittnummern aus dem v1-Editor („4 · Bedienteile“) weglassen – in UI v2 stehen die Teile in Reitern. */
+const noStep = (h) => h.replace(/<h3 class="step"><b>\d+<\/b>\s*·\s*/g, '<h3 class="step">').replace(/<h3 class="step">\s*·\s*/g, '<h3 class="step">');
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Methoden, die auf HomeRhythmCard.prototype gelegt werden (Präfix _v2). */
@@ -299,17 +304,25 @@ const M = {
     return `<div class="rgrid"><nav class="rlist" aria-label="Räume">${list}</nav><div>${this._v2Room(r, narrow)}</div></div>`;
   },
 
-  /** Entwurf eines Raums (gesammelt speichern): nur Plan-Felder, Rest bleibt wie gespeichert. */
-  _v2Draft(r) {
-    const st = this._v2State();
-    if (st.draft && st.draft.id === r.id) return st.draft;
-    return { id: r.id, levels: { ...r.levels }, schedule: JSON.parse(JSON.stringify(r.schedule || {})), default_level: r.default_level, dirty: false };
+  /** Einstellungen eines Raums = eingebetteter Editor von UI v1 (gleiche Felder, gleiche Handler, gesammelt speichern). */
+  _v2Ed(r) {
+    if (this._editor && this._editor.v2 && this._editor.room.id === r.id) return this._editor;
+    const room = this._editorRoom(r.id);
+    this._editor = { room, error: null, preview: null, v2: true, orig: JSON.stringify(room) };
+    return this._editor;
   },
-  _v2Edit(r) {
-    const st = this._v2State();
-    if (!st.draft || st.draft.id !== r.id) st.draft = this._v2Draft(r);
-    st.draft.dirty = true; st.saveErr = "";
-    return st.draft;
+  _v2Dirty() { const ed = this._editor; return !!(ed && ed.v2 && JSON.stringify(ed.room) !== ed.orig); },
+  /** Ungespeicherte Änderungen verwerfen? true = weiter. */
+  _v2Leave() {
+    if (this._v2Dirty() && !confirm("Ungespeicherte Änderungen verwerfen?")) return false;
+    if (this._editor && this._editor.v2) this._editor = null;
+    const st = this._v2State(); st.sel = null; st.saveErr = "";
+    return true;
+  },
+  /** Fokus in einem Eingabefeld von UI v2 → Aktualisierung aufschieben. */
+  _v2Typing() {
+    const a = this.shadowRoot && this.shadowRoot.activeElement;
+    return !!(a && this._uiVersion() === "v2" && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.closest(".v2"));
   },
 
   _v2Room(r, narrow) {
@@ -320,7 +333,7 @@ const M = {
     const heat = (r.climates || []).some((x) => x.hvac_action === "heating");
     const why = r.manual ? `✋ von Hand bis ${hm(r.manual.until)}` : res.until ? `${res.rule && res.rule !== "plan" ? `${res.reason || ""} · ` : "nach Wochenplan "}bis ${hm(res.until)}${res.next_level_name ? `, dann ${res.next_level_name}${res.next_level && r.levels[res.next_level] != null ? ` ${num(r.levels[res.next_level])} °` : ""}` : ""}` : (res.reason || "");
     const h = this._v2Hist(r), sums = h ? this._v2HeatSums(h) : null;
-    const draft = st.draft && st.draft.id === r.id && st.draft.dirty ? st.draft : null;
+    const draft = this._v2Dirty() && this._editor.room.id === r.id, err = st.saveErr || (draft && this._editor.error) || "";
     return `<div class="rhead">${narrow ? `<button class="vbtn" data-a="v2tab" data-v="house">‹ Haus</button>` : ""}<h2>${esc(r.name)}</h2>${tag ? `<span class="tag ${tag[0]}" title="${esc(tag[2])}">${esc(tag[1])}</span>` : ""}<span class="sp"></span>
         <button class="vbtn pri" data-a="ctl" data-v="${esc(r.id)}">${this._v2Ico(r)} Bedienen</button></div>
       <div class="rnow"><span class="big">${num(c.current_temperature)} °</span><span class="s">Soll</span><b>${res.hvac_mode === "off" ? "aus" : `${num(res.temperature)} °`}</b>${this._v2Lvl(r)}<span class="s">${esc(why)}${heat ? " · heizt gerade" : ""}</span>
@@ -328,12 +341,45 @@ const M = {
       ${this._v2Band(r, narrow, h)}
       <div class="sumrow">${sums ? `<div>Letzte 24 h geheizt <b>${num(sums.h24)} h</b></div><div>heute <b>${num(sums.today)} h</b></div>` : `<div>Verlauf wird geladen …</div>`}</div>
       <div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2rtab" data-v="${k}" class="${st.rtab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      ${st.rtab === "plan" ? this._v2Plan(r) : this._v2RoomSoon(r, tabs.find(([k]) => k === st.rtab)[1])}
-      ${draft ? `<div class="save"><b>Geändert</b>${st.saveErr ? `<span class="err">${esc(st.saveErr)}</span>` : ""}<span class="sp"></span><button class="vbtn" data-a="v2undo">Verwerfen</button><button class="vbtn pri" data-a="v2save">Speichern</button></div>` : ""}`;
+      ${st.rtab === "plan" ? this._v2Plan(r) : this._v2RoomTab(r, st.rtab)}
+      ${draft ? `<div class="save"><b>Geändert</b>${err ? `<span class="err">${esc(err)}</span>` : ""}<span class="sp"></span><button class="vbtn" data-a="v2undo">Verwerfen</button><button class="vbtn pri" data-a="v2save">Speichern</button></div>` : ""}`;
   },
 
-  _v2RoomSoon(r, name) {
-    return `<div class="soon"><b>${esc(name)}</b> ist in UI v2 noch im Bau.<br><br><button class="vbtn" data-a="uiset" data-v="v1">In UI v1 öffnen</button></div>`;
+  /** Reiter Regeln · Geräte · Klima · Mehr – Inhalte aus dem Editor von UI v1, eingebettet (gleiche Handler). */
+  _v2RoomTab(r, tab) {
+    const ed = this._v2Ed(r), room = ed.room, d = this._data, sh = this._v2Shared || {};
+    if (tab === "rules") {
+      return `<div class="v2set">${this._rulesHtml(room)}
+        <div class="v2box"><h3>Hand-Änderung</h3><div class="grid2"><label>gilt<select class="inp" data-a="field" data-f="manual_mode">
+          ${(sh.MANUAL_MODES || []).map(([v, n]) => `<option value="${v}" ${v === String(room.manual_mode) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>
+          <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" data-a="field" data-f="party_room" ${room.party_room ? "checked" : ""}> Party-Raum (bei Ereignis „Party“ Komfort bis 1 Uhr)</label></div>
+        <p class="vhint">„Heute anders“ und Ausnahmen für einzelne Tage: über „Bedienen“.</p></div>`;
+    }
+    if (tab === "dev") {
+      const kinds = (sh.RT_KINDS || []).map(([k, n]) => `<button class="seg big ${room.kind === k ? "on" : ""}" data-a="rtkind" data-v="${k}">${esc(n)}</button>`).join("");
+      return `<div class="v2set"><div class="v2box"><h3>Thermostate</h3>
+          ${r.kind_hint && r.kind_hint.kind === room.kind ? this._kindHintHtml(r, true) : ""}
+          <div class="pills">${kinds}</div><div class="hint">${(sh.RT_KIND_HINT || {})[room.kind] || ""}</div>
+          <div class="ths">${this._thermoHtml(room)}</div>
+          ${room.climate_entities.length > 1 ? `<div class="grid2" style="margin-top:8px"><label>Mehrere Thermostate<select class="inp" data-a="field" data-f="linked">
+            <option value="1" ${room.linked !== false ? "selected" : ""}>gemeinsam – Hand-Änderung gilt für alle</option>
+            <option value="0" ${room.linked === false ? "selected" : ""}>einzeln – jedes eigene Hand-Änderung</option></select></label></div>` : ""}
+          <button class="btn" style="margin-top:6px" data-a="allthermo">${ed.all ? "Nur Thermostate dieser Art im Bereich zeigen" : "Alle Thermostate zeigen"}</button></div>
+        <div class="v2box">${noStep(this._rtEditorHtml(room))}</div>
+        <div class="v2box">${noStep(this._ctlEditorHtml(room))}</div>
+        <div class="v2box"><h3>Luftfeuchte</h3>${this._humHtml(room)}</div></div>`;
+    }
+    if (tab === "ac") return `<div class="v2set">${room.ac_entities.length ? this._acHtml(room) : `<div class="none">Keine Klimaanlage in diesem Raum (Geräte → Rolle „Klimaanlage“).</div>`}</div>`;
+    // Mehr: Zustand, Raum, von außen geändert
+    const areaOpts = `<option value="">– kein Bereich –</option>` + d.areas.map((a) => `<option value="${esc(a.id)}" ${a.id === room.area_id ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+    const radio = (r.climates || []).map((c) => { const rd = c.radio || {}; return `<div class="mrow" data-a="radio" data-v="${esc(c.entity_id)}"><span class="d"><b>${esc(c.name)}</b><small>${esc(`${rd.level === "red" ? "hängt" : rd.level === "yellow" ? "auffällig" : "zuverlässig"} · ${rd.cmd_total ? `${rd.cmd_ok} von ${rd.cmd_total} Befehlen rechtzeitig` : "noch keine Befehle"} (24 h)`)}</small></span><span>📶 ›</span></div>`; }).join("");
+    const foreign = (r.foreign || []).map((f) => `<div class="mrow" style="cursor:default"><span style="width:120px;flex:none">${esc(new Date(f.at).toLocaleString("de-DE", { weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }))}</span><b style="width:90px;flex:none">${esc(f.value)}</b><span class="d"><small>${esc(f.name || f.entity_id)}${f.ref ? ` · ${esc(f.ref)}` : ""}${f.note ? ` · ${esc(f.note)}` : ""}</small></span></div>`).join("");
+    return `<div class="v2set"><div class="v2box"><h3>Funk</h3>${radio || `<div class="none">keine Thermostate</div>`}</div>
+      <div class="v2box"><h3>Raum</h3><div class="grid2"><label>Name<input type="text" value="${esc(room.name)}" data-a="field" data-f="name"></label>
+        <label>Bereich<select class="inp" data-a="field" data-f="area_id">${areaOpts}</select></label></div>
+        <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" data-a="field" data-f="enabled" ${room.enabled ? "checked" : ""}> HomeRhythm steuert diesen Raum</label>
+        ${this._admin ? `<div style="margin-top:10px"><button class="btn warn" data-a="delete">Raum entfernen</button></div>` : ""}</div>
+      <div class="v2box" style="grid-column:1/-1"><h3>Von außen geändert${(r.foreign || []).length ? ` (${r.foreign.length})` : ""}</h3>${foreign || `<div class="none">nichts in letzter Zeit</div>`}</div></div>`;
   },
 
   // ---------------------------------------------------------------- Verlauf (HA-History) für Ist und „heizt“
@@ -416,7 +462,7 @@ const M = {
       g.push(`<rect class="ev" data-a="v2seg" data-v="${i}" x="${x(a).toFixed(1)}" y="${y(t).toFixed(1)}" width="${Math.max(1, x(b) - x(a)).toFixed(1)}" height="${(top + chartH - y(t)).toFixed(1)}" fill="${COLORS[s.lvl] || "#888"}" opacity="${s.a >= nowMs ? 0.28 : 0.45}"><title>${hm(new Date(s.a).toISOString())}–${hm(new Date(s.b).toISOString())} ${esc(d.level_names[s.lvl] || s.lvl)}${s.temp != null ? ` ${num(s.temp)} °` : ""}</title></rect>`);
     });
     // gestrichelt: der im Plan gewählte Abschnitt an jedem Tag dieser Tagesart
-    const dr = this._v2Draft(r);
+    const dr = this._v2Ed(r).room;
     if (st.sel && st.sel.room === r.id) {
       const seg = (dr.schedule[st.sel.dt] || [])[st.sel.i];
       if (seg) for (let off = -2; off <= 2; off++) {
@@ -475,7 +521,7 @@ const M = {
   // ---------------------------------------------------------------- Reiter Plan
   _v2Plan(r) {
     const st = this._v2State(), d = this._data, COLORS = this.constructor.__hrColors || {};
-    const dr = this._v2Draft(r), names = d.level_names || {};
+    const dr = this._v2Ed(r).room, names = d.level_names || {};
     const lvls = (d.plan_levels || ["komfort", "absenkung", "nacht", "bad"]).filter((k) => dr.levels[k] != null);
     const levels = `<div class="levels">${lvls.map((k) => `<span class="lv"><i style="background:${COLORS[k]}"></i>${esc(names[k] || k)}<b>${num(dr.levels[k])} °</b><button data-a="v2lvl" data-v="${k}:-0.5" aria-label="${esc(names[k] || k)} kälter">−</button><button data-a="v2lvl" data-v="${k}:0.5" aria-label="${esc(names[k] || k)} wärmer">+</button></span>`).join("")}</div>`;
     const toMin = (s) => { const [a, b] = s.split(":").map(Number); return a * 60 + b; };
@@ -513,10 +559,10 @@ const M = {
     if (!r) return false;
     const toHm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
     switch (a) {
-      case "v2lvl": { const [k, dlt] = v.split(":"), dr = this._v2Edit(r); dr.levels[k] = Math.max(5, Math.min(30, Math.round((Number(dr.levels[k]) + Number(dlt)) * 2) / 2)); break; }
+      case "v2lvl": { const [k, dlt] = v.split(":"), dr = this._v2Ed(r).room; dr.levels[k] = Math.max(5, Math.min(30, Math.round((Number(dr.levels[k]) + Number(dlt)) * 2) / 2)); break; }
       case "v2sel": if (!v) st.sel = null; else { const [dt, i] = v.split(":"); st.sel = { room: r.id, dt, i: Number(i) }; } break;
       case "v2gap": {
-        const [dt, a0, b0] = v.split(":"), s = Number(a0), e = Number(b0), dr = this._v2Edit(r);
+        const [dt, a0, b0] = v.split(":"), s = Number(a0), e = Number(b0), dr = this._v2Ed(r).room;
         // neuer Abschnitt: höchstens 2 Stunden, mitten in der Lücke, auf Viertelstunden gerundet
         const len = Math.min(120, e - s), mid = Math.round(((s + e) / 2 - len / 2) / 15) * 15, a1 = Math.max(s, mid), b1 = Math.min(e, a1 + len);
         const list = dr.schedule[dt] = dr.schedule[dt] || [];
@@ -525,9 +571,9 @@ const M = {
         st.sel = { room: r.id, dt, i: list.findIndex((x) => x[0] === toHm(a1)) };
         break;
       }
-      case "v2segdel": { const dr = this._v2Edit(r); (dr.schedule[st.sel.dt] || []).splice(st.sel.i, 1); st.sel = null; break; }
-      case "v2copy": { const dr = this._v2Edit(r); dr.schedule[v] = JSON.parse(JSON.stringify(dr.schedule.wd || [])); st.sel = null; break; }
-      case "v2undo": st.draft = null; st.sel = null; st.saveErr = ""; break;
+      case "v2segdel": { const dr = this._v2Ed(r).room; (dr.schedule[st.sel.dt] || []).splice(st.sel.i, 1); st.sel = null; break; }
+      case "v2copy": { const dr = this._v2Ed(r).room; dr.schedule[v] = JSON.parse(JSON.stringify(dr.schedule.wd || [])); st.sel = null; break; }
+      case "v2undo": this._editor = null; st.sel = null; st.saveErr = ""; break;
       case "v2save": this._v2SaveRoom(r); return true;
       default: return false;
     }
@@ -538,9 +584,9 @@ const M = {
   _v2Change(a, t) {
     const st = this._v2State(), r = this._data.rooms.find((q) => q.id === st.room);
     if (!r) return false;
-    if (a === "v2deflvl") { this._v2Edit(r).default_level = t.value; this._render(); return true; }
+    if (a === "v2deflvl") { this._v2Ed(r).room.default_level = t.value; this._render(); return true; }
     if (a !== "v2segf" || !st.sel) return false;
-    const dr = this._v2Edit(r), list = dr.schedule[st.sel.dt] || [], seg = list[st.sel.i];
+    const dr = this._v2Ed(r).room, list = dr.schedule[st.sel.dt] || [], seg = list[st.sel.i];
     if (!seg) return true;
     const k = Number(t.dataset.k);
     seg[k] = k === 1 && (t.value === "23:59" || t.value === "00:00") ? "24:00" : t.value;
@@ -550,15 +596,14 @@ const M = {
     return true;
   },
   async _v2SaveRoom(r) {
-    const st = this._v2State(), dr = st.draft;
-    if (!dr || dr.id !== r.id) return;
-    const room = JSON.parse(JSON.stringify(r));
+    const st = this._v2State(), ed = this._editor;
+    if (!ed || !ed.v2 || ed.room.id !== r.id) return;
+    const room = JSON.parse(JSON.stringify(ed.room));
     for (const k of ["result", "today", "room_temp", "rule_texts", "active_rule", "manual", "climate", "energy", "hints", "kind_hint", "humidity", "devices", "dismissed_count", "foreign", "climates"]) delete room[k];
-    room.levels = Object.fromEntries(Object.entries(dr.levels).map(([k, v]) => [k, Number(v)]));
-    room.schedule = dr.schedule; room.default_level = dr.default_level;
+    room.levels = Object.fromEntries(Object.entries(room.levels).map(([k, v]) => [k, Number(v)]));
     try {
       await this._ws({ type: "home_rhythm/room/save", room });
-      st.draft = null; st.sel = null; st.saveErr = "";
+      this._editor = null; st.sel = null; st.saveErr = "";
       st.days = {};  // Zeitband neu berechnen lassen
       await this._fetch();
     } catch (err) {
@@ -572,14 +617,13 @@ const M = {
   async _v2Click(a, v, t, e) {
     const st = this._v2State();
     switch (a) {
-      case "v2tab": st.tab = v; st.mel = false; this._render(); return true;
+      case "v2tab": if (v !== "rooms" && !this._v2Leave()) return true; st.tab = v; st.mel = false; this._render(); return true;
       case "v2mel": st.mel = !st.mel; this._render(); return true;
       case "v2hf": st.hf = v; this._render(); return true;
       case "v2lay": st.lay = v; this._setPref("v2Lay", v); this._render(); return true;
       case "v2fold": if (st.fold.has(v)) st.fold.delete(v); else st.fold.add(v); this._setPref("v2Fold", [...st.fold]); this._render(); return true;
       case "v2room":
-        if (st.draft && st.draft.dirty && st.draft.id !== v && !confirm("Ungespeicherte Änderungen verwerfen?")) return true;
-        if (st.draft && st.draft.id !== v) { st.draft = null; st.sel = null; }
+        if (this._editor && this._editor.v2 && this._editor.room.id !== v && !this._v2Leave()) return true;
         st.tab = "rooms"; st.room = v; st.mel = false; st.ev = null; this._render(); return true;
       case "v2flow": st.tab = "flows"; st.flow = v; st.mel = false; this._render(); return true;
       case "ctl": e.stopPropagation(); this._qOpenRoom(v); return true;

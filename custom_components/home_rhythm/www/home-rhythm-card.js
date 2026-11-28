@@ -906,7 +906,7 @@
       if (first) { this._init(); return; }
       for (const el of Object.values(this._histCache || {})) if (!el._svg) el.hass = hass;
       // Ist-Werte der Thermostate ändern sich laufend → gedrosselt neu laden (einmal für alle Karten der Seite).
-      if (!this._editor && !this._fedit) hrStore(hass).refreshIfOlder(30000);
+      if ((!this._editor || this._editor.v2) && !this._fedit) hrStore(hass).refreshIfOlder(30000);
     }
 
     async _init() {
@@ -917,6 +917,7 @@
       this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
       this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
       this.shadowRoot.addEventListener("input", (e) => this._onInput(e));
+      this.shadowRoot.addEventListener("focusout", () => setTimeout(() => { if (this._v2Later && !(this._v2Typing && this._v2Typing())) { this._v2Later = false; this._render(); } }, 0));  // 0.10.0
       this.shadowRoot.addEventListener("keydown", (e) => {
         if ((e.key === "Enter" || e.key === " ") && e.target.dataset && e.target.dataset.a === "knav") { e.preventDefault(); this._knopfNav(); return; }
         this._pickKey(e);
@@ -1005,6 +1006,7 @@
           ? "HomeRhythm ist noch nicht eingerichtet (Einstellungen → Geräte & Dienste → Integration hinzufügen → HomeRhythm)."
           : (e && e.message) || String(e);
       }
+      if (this._v2Typing && this._v2Typing()) { this._v2Later = true; return; }  // 0.10.0: nach dem Verlassen des Feldes
       this._render();
     }
 
@@ -1122,7 +1124,7 @@
     _loadV2() {
       if (!V2_LOAD) {
         V2_LOAD = import(new URL(`home-rhythm-v2.js?v=${VERSION}`, SCRIPT_URL).href)
-          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION }); window.dispatchEvent(new Event("home-rhythm-v2")); })
+          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION, RT_KINDS, RT_KIND_HINT, MANUAL_MODES }); window.dispatchEvent(new Event("home-rhythm-v2")); })
           .catch((e) => { console.error("HomeRhythm: UI v2 nicht geladen", e); V2_LOAD = Promise.reject(e); window.dispatchEvent(new Event("home-rhythm-v2-failed")); });
       }
       if (!this._v2Listen) {
@@ -3966,6 +3968,14 @@
 
     // ------------------------------------------------------------ Editor
     _openEditor(roomId, areaId, entityId) {
+      const room = this._editorRoom(roomId, areaId, entityId);
+      this._editor = { room, error: null, preview: null };
+      this._renderEditor();
+      this._editorPreview();
+    }
+
+    /** Raum für den Editor vorbereiten (fehlende Felder ergänzen). 0.10.0: auch von UI v2 genutzt. */
+    _editorRoom(roomId, areaId, entityId) {
       const d = this._data;
       let room;
       if (roomId) room = clone(this._room(roomId));
@@ -4001,9 +4011,7 @@
       room.correction = room.correction || "none";
       room.correction_value = room.correction_value || 0;
       room.controls = clone(room.controls || []);
-      this._editor = { room, error: null, preview: null };
-      this._renderEditor();
-      this._editorPreview();
+      return room;
     }
 
     _closeEditor() { this._editor = null; this.shadowRoot.getElementById("dlg").innerHTML = ""; this._fetch(); }
@@ -4121,18 +4129,15 @@
         <h3 class="step"><b>3</b> · Korrektur der Temperatur</h3><div class="rtsec">${step3}</div>`;
     }
 
-    _renderEditor() {
-      const host = this.shadowRoot.getElementById("dlg");
-      if (!this._editor) { host.innerHTML = ""; return; }
-      const { room, error, preview } = this._editor;
+    /** Thermostate des Bereichs mit Auswahl, Rolle und ± (0.10.0 herausgelöst, auch für UI v2). */
+    _thermoHtml(room) {
       const d = this._data;
-      const lvOpts = (sel) => d.plan_levels.map((l) => `<option value="${l}" ${l === sel ? "selected" : ""}>${esc(d.level_names[l])}</option>`).join("");
       const inOther = (c) => d.rooms.find((r) => r.id !== room.id && (r.climate_entities.includes(c.entity_id) || (r.ac_entities || []).includes(c.entity_id)));
       const acSet = new Set(room.ac_entities);
       const sel = new Set([...room.climate_entities, ...room.ac_entities]);
       const show = d.climates.filter((c) => sel.has(c.entity_id) || this._editor.all || (room.area_id && c.area_id === room.area_id && !c.panel && !(room.controls || []).some((x) => x.display === c.entity_id) && (c.kind === room.kind || c.can_cool)))
         .sort((a, b) => (sel.has(b.entity_id) - sel.has(a.entity_id)) || a.name.localeCompare(b.name));
-      const thermoHtml = show.map((c) => {
+      return show.map((c) => {
         const other = inOther(c);
         const why = c.wrapped_by ? `wird geregelt von „${this._climateName(c.wrapped_by)}“ (${this._wrapper(c.wrapped_by) || ""})` : other ? `gehört zu ${other.name}` : "";
         const dis = !sel.has(c.entity_id) && why;
@@ -4141,6 +4146,29 @@
           ${sel.has(c.entity_id) ? `<span class="off"><select class="inp" data-a="role" data-v="${esc(c.entity_id)}" title="Rolle"><option value="radiator">Heizkörper</option><option value="ac" ${acSet.has(c.entity_id) ? "selected" : ""}>Klimaanlage</option></select>
             <span title="Abweichung zu den Stufen-Temperaturen">± <input type="number" step="0.5" min="-5" max="5" value="${(room.offsets || {})[c.entity_id] || 0}" data-a="offset" data-v="${esc(c.entity_id)}"> °</span></span>` : ""}</label>`;
       }).join("") || `<div class="hint">Im Bereich ist kein Thermostat.</div>`;
+    }
+
+    /** Auswahl „Luftfeuchte anzeigen von“ (0.10.0 herausgelöst, auch für UI v2). */
+    _humHtml(room) {
+      const d = this._data;
+      return `<div class="grid2" style="margin-top:8px"><label>Luftfeuchte anzeigen von<select class="inp" data-a="field" data-f="humidity_entity">
+              <option value="" ${!room.humidity_entity ? "selected" : ""}>automatisch${(() => { const o = room.id && this._room(room.id); const h = o && o.humidity && o.humidity.auto ? o.humidity : null; return h ? ` – jetzt: ${esc(h.name)} (${esc(h.source || "")})` : " (BT/VT, Thermostat, dann Raumsensor)"; })()}</option>
+              <option value="none" ${room.humidity_entity === "none" ? "selected" : ""}>nicht anzeigen</option>
+              ${(() => {
+                const all = d.humidity_sensors || [], opt = (h) => `<option value="${esc(h.entity_id)}" ${h.entity_id === room.humidity_entity ? "selected" : ""}>${esc(h.name)}${h.value != null ? ` · ${fmtNum(h.value, 0)} %` : " · –"}</option>`;
+                const here = all.filter((h) => room.area_id && h.area_id === room.area_id), rest = all.filter((h) => !here.includes(h));
+                return (here.length ? `<optgroup label="In diesem Bereich">${here.map(opt).join("")}</optgroup>` : "") + `<optgroup label="${here.length ? "Andere" : "Alle Feuchtesensoren"}">${rest.map(opt).join("")}</optgroup>`;
+              })()}</select></label></div>`;
+    }
+
+    _renderEditor() {
+      if (this._editor && this._editor.v2) { this._render(); return; }  // 0.10.0: Einstellungen in den Reitern von UI v2
+      const host = this.shadowRoot.getElementById("dlg");
+      if (!this._editor) { host.innerHTML = ""; return; }
+      const { room, error, preview } = this._editor;
+      const d = this._data;
+      const lvOpts = (sel) => d.plan_levels.map((l) => `<option value="${l}" ${l === sel ? "selected" : ""}>${esc(d.level_names[l])}</option>`).join("");
+      const thermoHtml = this._thermoHtml(room);
       const areaOpts = `<option value="">– kein Bereich –</option>` + d.areas.map((a) => `<option value="${esc(a.id)}" ${a.id === room.area_id ? "selected" : ""}>${esc(a.name)}</option>`).join("");
       const dayHtml = DAY_TYPES.map(([k, name]) => `
         <div class="dt">
@@ -4181,14 +4209,7 @@
                 ${MANUAL_MODES.map(([v, n]) => `<option value="${v}" ${v === String(room.manual_mode) ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>
             <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" data-a="field" data-f="enabled" ${room.enabled ? "checked" : ""}> HomeRhythm steuert diesen Raum</label>
             <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" data-a="field" data-f="party_room" ${room.party_room ? "checked" : ""}> Party-Raum (bei Ereignis „Party“ Komfort bis 1 Uhr)</label>
-            <div class="grid2" style="margin-top:8px"><label>Luftfeuchte anzeigen von<select class="inp" data-a="field" data-f="humidity_entity">
-              <option value="" ${!room.humidity_entity ? "selected" : ""}>automatisch${(() => { const o = room.id && this._room(room.id); const h = o && o.humidity && o.humidity.auto ? o.humidity : null; return h ? ` – jetzt: ${esc(h.name)} (${esc(h.source || "")})` : " (BT/VT, Thermostat, dann Raumsensor)"; })()}</option>
-              <option value="none" ${room.humidity_entity === "none" ? "selected" : ""}>nicht anzeigen</option>
-              ${(() => {
-                const all = d.humidity_sensors || [], opt = (h) => `<option value="${esc(h.entity_id)}" ${h.entity_id === room.humidity_entity ? "selected" : ""}>${esc(h.name)}${h.value != null ? ` · ${fmtNum(h.value, 0)} %` : " · –"}</option>`;
-                const here = all.filter((h) => room.area_id && h.area_id === room.area_id), rest = all.filter((h) => !here.includes(h));
-                return (here.length ? `<optgroup label="In diesem Bereich">${here.map(opt).join("")}</optgroup>` : "") + `<optgroup label="${here.length ? "Andere" : "Alle Feuchtesensoren"}">${rest.map(opt).join("")}</optgroup>`;
-              })()}</select></label></div>
+            ${this._humHtml(room)}
             ${this._rulesHtml(room)}
             </div>
             ${room.climate_entities.length || room.ac_entities.length ? `<div class="sec"><h3>Stufen</h3><div class="lvls">
@@ -4342,7 +4363,7 @@
       const t = e.target.closest("[data-a]");
       if (!t) { if (this._pick && !e.target.closest(".epick")) this._closePick(); return; }
       const a = t.dataset.a, v = t.dataset.v;
-      if (a === "uiset") { this._setPref("ui", v); this._render(); return; }  // 0.10.0
+      if (a === "uiset") { if (this._editor && this._editor.v2) this._editor = null; this._setPref("ui", v); this._render(); return; }  // 0.10.0
       if (this._uiVersion() === "v2" && this._v2Click && await this._v2Click(a, v, t, e)) return;
       if (await this._qClick(a, v, t, e)) return;
       if (await this._tdClick(a, v, t, e)) return;

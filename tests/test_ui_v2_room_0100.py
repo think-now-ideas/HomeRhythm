@@ -109,17 +109,22 @@ async def test_room_plan_edit_and_save(state, server):
 
 
 async def test_room_plan_gap_copy_and_undo(state, server):
-    """Lücke antippen legt einen Abschnitt an; „= Mo–Fr“ kopiert; Verwerfen stellt alles zurück, ohne zu speichern."""
+    """Lücke antippen legt einen Abschnitt an; „= Mo–Fr“ kopiert; „Geändert“ nur bei Unterschieden; Verwerfen stellt alles zurück."""
     snap, _a = state
     pg = await _open(server)
     try:
         await _rooms(pg, snap)
         before = await pg.evaluate("document.getElementById('c').shadowRoot.querySelectorAll('.pdt .wb button:not(.gap)').length")
-        if await pg.evaluate("!!q('[data-a=v2gap]')"):
+        if await pg.evaluate("!!q('[data-a=v2gap]')"):  # nur wenn der Plan Lücken hat
             await pg.evaluate("q('[data-a=v2gap]').click()")
             await _until(pg, "Abschnitt löschen")
             assert await pg.evaluate("document.getElementById('c').shadowRoot.querySelectorAll('.pdt .wb button:not(.gap)').length") == before + 1
         await pg.evaluate("q('[data-a=v2copy][data-v=sa]').click()")
+        await asyncio.sleep(0.2)
+        same = await pg.evaluate("(() => { const r = document.getElementById('c')._editor.room; return JSON.stringify(r.schedule.sa) === JSON.stringify(r.schedule.wd); })()")
+        assert same
+        # „Geändert“ zählt nur echte Unterschiede: eine Stufe ändern
+        await pg.evaluate("q('[data-a=v2lvl][data-v=\"nacht:-0.5\"]').click()")
         t = await _until(pg, "Geändert")
         assert "Geändert" in t
         await pg.evaluate("q('[data-a=v2undo]').click()")
@@ -142,6 +147,36 @@ async def test_room_narrow(state, server):
         assert await pg.evaluate("getComputedStyle(q('.v2 .rlist')).display") == "none"
         await pg.evaluate("q('.rhead [data-a=v2tab][data-v=house]').click()")
         await _until(pg, "Als Nächstes")
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)
+
+
+async def test_room_settings_tabs(state, server):
+    """Reiter Regeln, Geräte, Mehr nutzen die Editor-Teile aus UI v1; Änderungen landen gesammelt im selben room/save."""
+    snap, _a = state
+    pg = await _open(server)
+    try:
+        await _rooms(pg, snap)
+        await pg.evaluate("q('[data-a=v2rtab][data-v=rules]').click()")
+        t = await _until(pg, "Raumregeln")
+        assert "Hand-Änderung" in t and "Party-Raum" in t
+        await pg.evaluate("q('[data-a=addrule]').click()")
+        await _until(pg, "Geändert")
+        await pg.evaluate("q('[data-a=v2rtab][data-v=dev]').click()")
+        t = await _until(pg, "Thermostate")
+        assert "Better Thermostat" in t and "Bedienteile" in t and "Luftfeuchte" in t
+        await pg.evaluate("q('[data-a=v2rtab][data-v=more]').click()")
+        t = await _until(pg, "Von außen geändert")
+        assert "Funk" in t and "HomeRhythm steuert diesen Raum" in t and "Raum entfernen" in t
+        await pg.evaluate("""() => { const i = q('input[data-a=field][data-f=name]'); i.value = 'Küche neu'; i.dispatchEvent(new Event('change', { bubbles: true })); }""")
+        await asyncio.sleep(0.2)
+        await pg.evaluate("q('[data-a=v2save]').click()")
+        await asyncio.sleep(0.4)
+        saves = [m for m in await pg.evaluate("SENT") if m["type"] == "home_rhythm/room/save"]
+        assert len(saves) == 1
+        r = saves[0]["room"]
+        assert r["name"] == "Küche neu" and len(r["rules"]) == 1
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
