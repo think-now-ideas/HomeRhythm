@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.11.3 – Geteilte Automationen: Hinweis, „In HA öffnen“, zusammen umschalten
+- **Hinweis „Home Assistant schaltet noch mit“:** Eine alte Automation, die sich ein umgeschalteter Ablauf mit anderen Geräten teilt, bleibt an, bis alle betroffenen Abläufe umgestellt sind. Wurde der Ablauf in HomeRhythm inzwischen geändert, schaltet HA trotzdem wie bisher – das steht jetzt deutlich beim Vorschlag und unter Meldungen.
+- **„In HA öffnen ›“:** Jede alte Automation im Assistenten (auch unter „Bleiben in HA“, „Abschalten empfohlen“, „In HA schon aus“) öffnet mit einem Klick den Automationseditor von Home Assistant. Automationen ohne eigene id führen zur Automationsliste.
+- **„Zusammen umschalten“:** Teilt sich ein Vorschlag alte Automationen mit anderen, bietet die Bestätigung an, diese gleich mit umzustellen (fehlende werden dabei angelegt). Dann gehen alle betroffenen alten Automationen sofort aus. Vorschläge auf „später“ oder „bleibt in HA“ bleiben außen vor.
+
 ## 0.11.2 – Schalter „aktiv“ statt „an/aus“, sicher bei übernommenen Abläufen
 - **UI v2, Abläufe:** Der Schalter an Kachel, Zeile und Ablauf-Seite heißt jetzt **„aktiv“ / „pausiert“** (vorher „an/aus“ – klang nach dem Gerät, gemeint ist der Zeitplan). Das Etikett eines ausgeschalteten Ablaufs heißt „pausiert“.
 - **Aus HA übernommen, noch ruhend:** statt des Kästchens der Knopf **„Übernehmen …“** – öffnet die Bestätigung im Assistenten (HomeRhythm aktiv, alte HA-Automationen aus). Etikett „HA schaltet noch“.

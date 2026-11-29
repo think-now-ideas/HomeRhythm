@@ -571,7 +571,7 @@ async def ws_energy_save(hass: HomeAssistant, connection, msg) -> None:
 # ---------------------------------------------------------------- 0.11.0: Aus Automationen übernehmen (nur Administratoren)
 # Liest die Konfiguration aller HA-Automationen und schaltet auf Wunsch einzelne aus/an – deshalb durchgehend require_admin.
 # Eingaben: Vorschlags-ID (p + 12 Hex), feste Aktionen, Auswahl-Index; alles Weitere prüft ha_import.ImportManager.
-HAI_ACTS = ("create", "adopt", "switch", "back", "remove", "later", "no", "new", "ok_seen")
+HAI_ACTS = ("create", "adopt", "switch", "switch_group", "back", "remove", "later", "no", "new", "ok_seen")
 
 
 def _hai(hass: HomeAssistant, connection, msg) -> Any:

@@ -16,6 +16,7 @@ Blueprint stehen – keine beliebigen. Templates aus den Automationen werden nie
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import json
 import logging
 import re
 from typing import Any
@@ -48,6 +49,7 @@ class ImportManager:
         self.changed = 0  # neu/geändert seit dem letzten Lesen
         self._cache: dict[str, Any] | None = None
         self._cache_at: datetime | None = None
+        self._has_id: dict[str, bool] = {}
 
     # ------------------------------------------------------------------ Speichern
     def load(self, data: Any) -> None:
@@ -76,10 +78,12 @@ class ImportManager:
         if comp is None:
             return []
         out = []
+        self._has_id = {}
         for ent in comp.entities:
             cfg = getattr(ent, "raw_config", None)
             st = self.hass.states.get(ent.entity_id)
             aid = ent.unique_id or ent.entity_id
+            self._has_id[aid] = bool(ent.unique_id)  # nur mit id: lässt sich im HA-Editor öffnen
             # Von uns ausgeschaltete Automationen zählen für die Analyse weiter als „an“ – sonst verschwände der Vorschlag
             on = bool(st and st.state == "on") or aid in self.turned_off
             out.append({"id": aid, "alias": (st.attributes.get("friendly_name") if st else None) or ent.name,
@@ -226,19 +230,49 @@ class ImportManager:
                 info = autos.get(a, {})
                 others = [x for x in users.get(a, []) if x != p["pid"]]
                 ast = self.hass.states.get(info.get("entity_id") or "")
-                olds.append({"aid": a, "alias": info.get("alias", a), "on": bool(ast and ast.state == "on"), "by_us": a in self.turned_off,
+                olds.append({"aid": a, "alias": info.get("alias", a), "on": bool(ast and ast.state == "on"), "by_us": a in self.turned_off, "edit": self.edit_url(a),
                              "others": [{"pid": x, "st": states.get(x), "name": next((q["flow"]["name"] for q in plist if q["pid"] == x), x)} for x in others]})
             props.append({"pid": p["pid"], "type": p["flow"]["type"], "name": p["flow"]["name"], "icon": p["flow"].get("icon"), "st": st, "flow_id": fid,
                           "have": p.get("have"), "notes": p["notes"], "texts": self._texts(p["flow"]), "olds": olds, "cmp": cmp, "since": it.get("since"),
-                          "kind": p["flow"].get("kind"), "mode": p["flow"].get("mode"), "n": len(p["flow"].get("devices") or [])})
+                          "kind": p["flow"].get("kind"), "mode": p["flow"].get("mode"), "n": len(p["flow"].get("devices") or []),
+                          "conflict": self.conflicts(p["pid"])})
         merge = [{**m, "key": self._mkey(m), "choice": self.choices.get(self._mkey(m)), "names": [next((q["name"] for q in props if q["pid"] == x), "") for x in m["pids"]]}
                  for m in res["merge"]]
         def is_on(aid: str) -> bool:
             st = self.hass.states.get(autos.get(aid, {}).get("entity_id") or "")
             return bool(st and st.state == "on")
-        return {"proposals": props, "keep": res["keep"], "heat": [{**h, "on": is_on(h["aid"])} for h in res["heat"]],
-                "dead": res["dead"], "merge": merge, "total": res["total"], "own": res["own"], "read_at": self.read_at, "changed": self.changed,
+        return {"proposals": props, "keep": [{**k, "edit": self.edit_url(k["aid"])} for k in res["keep"]],
+                "heat": [{**h, "on": is_on(h["aid"]), "edit": self.edit_url(h["aid"])} for h in res["heat"]],
+                "dead": [{**k, "edit": self.edit_url(k["aid"])} for k in res["dead"]], "merge": merge, "total": res["total"], "own": res["own"], "read_at": self.read_at, "changed": self.changed,
                 "on_count": sum(1 for a in autos if is_on(a)), "msgs": self.messages()}
+
+    def edit_url(self, aid: str) -> str:
+        """Editor-Seite der Automation in HA (nur mit id; sonst die Automationsliste). Nur Pfade innerhalb von HA."""
+        if self._has_id.get(aid) and re.match(r"^[A-Za-z0-9_\-]{1,100}$", aid):
+            return f"/config/automation/edit/{aid}"
+        return "/config/automation/dashboard"
+
+    @staticmethod
+    def _core(flow: dict[str, Any] | None) -> str:
+        if not flow:
+            return ""
+        keys = ("points", "conds", "devices", "overrides") if flow.get("type") == "plan" else ("triggers", "steps", "conds", "mode")
+        return json.dumps({k: flow.get(k) for k in keys}, sort_keys=True, default=str)
+
+    def conflicts(self, pid: str) -> list[dict[str, Any]]:
+        """0.11.3: Live-Ablauf in HomeRhythm geändert, aber eine alte Automation ist noch an (wartet / bleibt) → schaltet wie bisher."""
+        it = self.items.get(pid) or {}
+        runner = self.ctrl.runner
+        if it.get("st") != "live" or it.get("flow") not in runner.flows or self._core(runner.flows[it["flow"]]) == self._core(it.get("orig")):
+            return []
+        autos = (self._cache or {}).get("autos") or {}
+        out = []
+        for a in (it.get("sources") or []) + (it.get("extra") or []):
+            info = autos.get(a) or {}
+            st = self.hass.states.get(info.get("entity_id") or "")
+            if st is not None and st.state == "on":
+                out.append({"aid": a, "alias": info.get("alias", a), "edit": self.edit_url(a)})
+        return out
 
     def _texts(self, flow: dict[str, Any]) -> list[str]:
         names = self.ctrl.runner._names() if self.ctrl.runner else {}  # noqa: SLF001
@@ -287,6 +321,9 @@ class ImportManager:
             bad = [x for x in runner.logs.get(it["flow"], []) if x["kind"] == "bad" and (dt_util.parse_datetime(x["at"]) or now) >= since]
             if bad:
                 out.append({"pid": pid, "kind": "bad", "flow": it["flow"], "name": flow["name"], "text": bad[-1]["text"], "at": bad[-1]["at"]})
+            elif cf := self.conflicts(pid):
+                out.append({"pid": pid, "kind": "warn", "flow": it["flow"], "name": flow["name"], "edit": cf[0]["edit"],
+                            "text": f"„{cf[0]['alias']}“ ist in Home Assistant noch an und schaltet wie bisher – der Ablauf wurde in HomeRhythm geändert."})
             elif now - since >= OK_AFTER and not it.get("ok_seen"):
                 out.append({"pid": pid, "kind": "ok", "flow": it["flow"], "name": flow["name"], "text": f"läuft seit {(now - since).days} Tagen ohne Fehler"})
         return out
@@ -343,6 +380,22 @@ class ImportManager:
             it["sources"], it["extra"] = (p["sources"], p["extra"]) if p else (it["sources"], it.get("extra") or [])
             await runner.async_set_enabled(it["flow"], True)
             await self._sync_automations(plist)
+        elif do == "switch_group":  # 0.11.3: alle Vorschläge, die sich alte Automationen teilen, gemeinsam umschalten
+            group = self._group(pid, plist)
+            for q in group:
+                qi = self.items.get(q)
+                if qi is None or qi.get("st") not in ("ruht", "live"):
+                    if plist[q].get("have"):
+                        self.items[q] = {"st": "ruht", "flow": plist[q]["have"], "orig": plist[q]["flow"], "sources": plist[q]["sources"], "extra": plist[q]["extra"], "since": None, "hash": None, "adopted": True}
+                    else:
+                        fid = await runner.async_save_flow({**plist[q]["flow"], "enabled": False})
+                        self.items[q] = {"st": "ruht", "flow": fid, "orig": plist[q]["flow"], "sources": plist[q]["sources"], "extra": plist[q]["extra"], "since": None, "hash": None}
+            for q in group:
+                qi = self.items[q]
+                if qi["st"] == "ruht":
+                    qi["st"], qi["since"], qi["ok_seen"] = "live", dt_util.now().isoformat(), False
+                    await runner.async_set_enabled(qi["flow"], True)
+            await self._sync_automations(plist)
         elif do == "back":
             if not it or it["st"] != "live":
                 raise ValueError("Ist nicht umgeschaltet")
@@ -375,6 +428,20 @@ class ImportManager:
         await self.ctrl.async_save()
         self.ctrl.notify_update()
         return self.result()
+
+    def _group(self, pid: str, plist: dict[str, dict[str, Any]]) -> list[str]:
+        """Dieser Vorschlag + alle, die sich (auch über Umwege) eine alte Automation mit ihm teilen – ohne „später“/„bleibt in HA“."""
+        def free(q: str) -> bool:
+            return (self.items.get(q) or {}).get("st") not in ("later", "no")
+        group, todo = [], [pid]
+        while todo:
+            q = todo.pop()
+            if q in group or q not in plist or not free(q):
+                continue
+            group.append(q)
+            srcs = set(plist[q]["sources"])
+            todo += [r for r, p in plist.items() if r not in group and srcs & set(p["sources"])]
+        return group
 
     async def _sync_automations(self, plist: dict[str, dict[str, Any]]) -> None:
         """Alte Automation aus, wenn **alle** Vorschläge, die sie bedient, live sind; sonst (wieder) an, falls wir sie ausgeschaltet hatten."""

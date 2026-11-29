@@ -123,3 +123,30 @@ async def test_remove_integration_turns_automations_back_on(hass, setup, hass_ws
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("automation.deko_an").state == "on"
+
+
+async def test_0113_switch_group_conflict_and_edit_link(hass, setup, hass_ws_client):
+    """0.11.3: Zusammen umschalten (geteilte Sammel-Automation geht sofort aus), Hinweis bei Änderung, Link in den HA-Editor."""
+    ctrl = setup
+    client = await hass_ws_client(hass)
+    res = (await _ws(client, type="home_rhythm/ha_import/scan"))["result"]
+    licht = next(p for p in res["proposals"] if {o["aid"] for o in p["olds"]} == {"abend_an", "alles_aus"})
+    assert {o["edit"] for o in licht["olds"]} == {"/config/automation/edit/abend_an", "/config/automation/edit/alles_aus"}
+    res = (await _ws(client, type="home_rhythm/ha_import/act", pid=licht["pid"], do="switch_group"))["result"]
+    await hass.async_block_till_done()
+    assert {p["st"] for p in res["proposals"] if p["type"] == "plan"} == {"live"}
+    for eid in ("automation.abendlicht_an", "automation.alles_aus_23_uhr", "automation.deko_an"):
+        assert hass.states.get(eid).state == "off"
+    # Deko zurück zu HA → Sammel-Automation wieder an; Licht in HomeRhythm ändern → Hinweis „HA schaltet noch mit“
+    deko = next(p for p in res["proposals"] if {o["aid"] for o in p["olds"]} == {"deko_an", "alles_aus"})
+    await _ws(client, type="home_rhythm/ha_import/act", pid=deko["pid"], do="back")
+    await hass.async_block_till_done()
+    assert hass.states.get("automation.alles_aus_23_uhr").state == "on"
+    fid = next(p for p in res["proposals"] if p["pid"] == licht["pid"])["flow_id"]
+    f = dict(ctrl.runner.flows[fid])
+    f["simple"] = {**f["simple"], "close": {"ref": "time", "time": "22:30"}}
+    await ctrl.runner.async_save_flow({**f, "id": fid})
+    res = (await _ws(client, type="home_rhythm/ha_import/scan"))["result"]
+    p = next(x for x in res["proposals"] if x["pid"] == licht["pid"])
+    assert p["conflict"] and p["conflict"][0]["aid"] == "alles_aus"
+    assert any(m["kind"] == "warn" and m["pid"] == licht["pid"] for m in res["msgs"])

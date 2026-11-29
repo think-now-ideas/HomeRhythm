@@ -159,3 +159,47 @@ async def test_0112_switch_on_imported_flows(state, server):
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
+
+
+async def test_0113_links_group_and_conflict(state, server):
+    snap, _a = state
+    scan = json.loads(json.dumps(SCAN))
+    for p in scan["proposals"]:
+        for o in p["olds"]:
+            o["edit"] = f"/config/automation/edit/{o['aid']}"
+    live = scan["proposals"][2]
+    live.update(st="live", type="plan", conflict=[{"aid": "a3", "alias": "Bewegung", "edit": "/config/automation/edit/a3"}])
+    scan["msgs"] = [{"pid": live["pid"], "kind": "warn", "name": live["name"], "text": "„Bewegung“ ist in Home Assistant noch an", "edit": "/config/automation/edit/a3", "flow": "f3"}]
+    pg = await _open(server, width=1100)
+    try:
+        await pg.evaluate("window.__addCard = window.addCard; window.addCard = () => {}")
+        await pg.evaluate(MOCK, _snap(snap))
+        await pg.evaluate(EXTRA, scan)
+        await pg.evaluate("(s) => window.__addCard(s)", _snap(snap))
+        await _until(pg, "▦ Kacheln")
+        await pg.evaluate("q('[data-a=v2tab][data-v=flows]').click()")
+        await _until(pg, "Aus HA übernehmen")
+        await pg.evaluate("q('[data-a=v2imp]').click()")
+        t = await _until(pg, "Home Assistant schaltet noch mit")
+        assert "In HA öffnen" in t
+        # alte Automation als Link in den HA-Editor
+        assert await pg.evaluate("q('.haw [data-a=nav]').dataset.v") == "/config/automation/edit/a1"
+        # Bestätigung: Vorschlag 1 teilt „Alles aus“ mit „Deko“ (ruht) → Zusammen umschalten (2)
+        await pg.evaluate("q('[data-a=v2haiact][data-d=create]').click()")
+        await asyncio.sleep(0.3)
+        await pg.evaluate("q('[data-a=v2haisel][data-v=p000000000002]').click()")
+        await _until(pg, "Umschalten …")
+        await pg.evaluate("q('[data-a=v2haiconf][data-v=p000000000002]').click()")
+        t = await _until(pg, "Zusammen umschalten (2)")
+        assert "Nur diesen" in t
+        await pg.evaluate("q('[data-a=v2haiact][data-d=switch_group]').click()")
+        await asyncio.sleep(0.3)
+        acts = [m for m in await pg.evaluate("SENT") if m["type"] == "home_rhythm/ha_import/act"]
+        assert acts[-1] == {"type": "home_rhythm/ha_import/act", "pid": "p000000000002", "do": "switch_group"}
+        # Ansicht des live-Vorschlags mit Konflikt-Kasten
+        await pg.evaluate("q('[data-a=v2haisel][data-v=p000000000003]').click()")
+        t = await _until(pg, "Achtung: Home Assistant schaltet noch mit")
+        assert "„Bewegung“ ist noch an" in t
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)
