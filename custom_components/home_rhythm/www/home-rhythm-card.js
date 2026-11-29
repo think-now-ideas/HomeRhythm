@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.11.1";
+  const VERSION = "0.11.2";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -3890,7 +3890,24 @@
       if (a === "ovinactive") { this._setPref("ovInactive", t.checked); this._render(); return true; }
       if (a === "qskip" && this._q) { this._q.skip = t.checked; this._q.dirty = true; this._renderQ(); return true; }
       if (a === "devpref") { this._setPref(t.dataset.k, t.checked); this._render(); return true; }
-      if (a === "fenabled") { this._ws({ type: "home_rhythm/flow/enabled", flow_id: t.dataset.v, enabled: t.checked }).then(() => this._fetch()).catch((e) => alert(e.message)); return true; }
+      if (a === "fenabled") {
+        // 0.11.2: Abläufe aus „Aus Automationen übernehmen“ – der Schalter darf HA und HomeRhythm nicht auseinanderbringen
+        const imp = ((this._data.ha_import || {}).flows || {})[t.dataset.v];
+        if (imp && imp.st === "ruht" && t.checked) {
+          t.checked = false;
+          if (!confirm("Dieser Ablauf wurde aus Home Assistant übernommen und ruht – noch schaltet Home Assistant.\n\nJetzt übernehmen? HomeRhythm wird aktiv, die alten HA-Automationen werden ausgeschaltet (nicht gelöscht).")) return true;
+          this._ws({ type: "home_rhythm/ha_import/act", pid: imp.pid, do: "switch" }).then(() => this._fetch()).catch((e) => alert(e.message));
+          return true;
+        }
+        if (imp && imp.st === "live" && !t.checked) {
+          if (confirm("Zurück zu Home Assistant?\n\nDie alte HA-Automation wird wieder eingeschaltet, dieser Ablauf pausiert.")) {
+            this._ws({ type: "home_rhythm/ha_import/act", pid: imp.pid, do: "back" }).then(() => this._fetch()).catch((e) => alert(e.message));
+            return true;
+          }
+          if (!confirm("Nur pausieren?\n\nDann schaltet weder HomeRhythm noch Home Assistant diese Geräte.")) { t.checked = true; return true; }
+        }
+        this._ws({ type: "home_rhythm/flow/enabled", flow_id: t.dataset.v, enabled: t.checked }).then(() => this._fetch()).catch((e) => alert(e.message)); return true;
+      }
       if (a === "import") {
         const file = t.files && t.files[0];
         if (!file) return true;

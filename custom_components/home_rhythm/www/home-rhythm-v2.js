@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.11.1";
+export const V2_VERSION = "0.11.2";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -63,7 +63,8 @@ const CSS = `
   }
   @container v2c (max-width:1100px){.v2 .hgrid{grid-template-columns:minmax(0,1fr) 260px}}
   /* 0.11.0: Aus Automationen übernehmen */
-  .v2 .himp{border-style:dashed;border-color:#faaf40;background:rgba(250,175,64,.1)}.v2 .himpbox{border:2px dashed #faaf40}
+  .v2 .himp{border-style:dashed;border-color:#faaf40;background:rgba(250,175,64,.1)}.v2 .himp.fsw{white-space:nowrap;min-height:30px;padding:3px 10px;font-size:13px;flex:none}
+  .v2 .tile .h{flex-wrap:wrap}.v2 .tile .h b{min-width:0}.v2 .himpbox{border:2px dashed #faaf40}
   .v2 .tag.hat{background:transparent;border:1px solid var(--v2line);color:var(--v2sub);font-weight:500}.v2 .tag.v2b{background:#e3eefc;color:#1976d2}
   .v2 .next h3.hh{display:flex;align-items:center;gap:8px}.v2 .next h3.hh .chip2{min-height:26px;padding:1px 8px}
   .v2 .hprog{border:1px solid var(--v2line);border-radius:12px;padding:9px 12px;margin-bottom:10px;display:grid;gap:6px}
@@ -1015,13 +1016,13 @@ const M = {
   _v2FBad(it) { const l = (it.log || [])[0], yest = Date.parse(this._data.now) - 864e5; return !!(l && l.kind === "bad" && Date.parse(l.at) > yest); },
   _v2FTag(it) {
     if (this._v2FBad(it)) return ["r", "Fehler"];
-    if (!it.enabled) return ["g", "aus"];
+    if (!it.enabled) return ((this._data.ha_import || {}).flows || {})[it.id] ? ["g", "HA schaltet noch"] : ["g", "pausiert"];
     if (it.wait) return ["g", "ruht"];
     if (it.hand) return ["h", "✋ von Hand"];
     return null;
   },
   _v2FWhy(it) {
-    if (!it.enabled) return ((this._data.ha_import || {}).ruht || []).includes(it.id) ? "aus HA übernommen – ruht, Home Assistant schaltet noch" : "ausgeschaltet";
+    if (!it.enabled) return ((this._data.ha_import || {}).ruht || []).includes(it.id) ? "aus HA übernommen – ruht, Home Assistant schaltet noch" : "pausiert";
     if (it.wait) return it.wait;
     if (it.type === "react") return (it.trigger_texts || []).join(" · ") || "Reaktion";
     return it.next ? `als Nächstes ${hm(it.next.at)} ${it.next.text}` : "kein Schaltpunkt in Sicht";
@@ -1042,7 +1043,10 @@ const M = {
   },
   _v2FSwitch(it) {
     if (!this._admin) return "";
-    return `<label class="fsw" title="Ablauf ein/aus"><input type="checkbox" data-a="fenabled" data-v="${esc(it.id)}" ${it.enabled ? "checked" : ""}><span>${it.enabled ? "an" : "aus"}</span></label>`;
+    // 0.11.2: aus HA übernommen und noch ruhend → kein Kästchen, sondern „Von HA übernehmen …“ (HomeRhythm an + alte Automationen aus)
+    const imp = ((this._data.ha_import || {}).flows || {})[it.id];
+    if (imp && imp.st === "ruht") return `<button class="vbtn himp fsw" data-a="v2impsw" data-v="${esc(imp.pid)}" title="Von HA übernehmen: HomeRhythm wird aktiv, die alten HA-Automationen werden ausgeschaltet">Übernehmen …</button>`;
+    return `<label class="fsw" title="${it.enabled ? "Zeitplan aktiv – Häkchen entfernen zum Pausieren" : "Zeitplan pausiert – Häkchen setzen zum Aktivieren"}"><input type="checkbox" data-a="fenabled" data-v="${esc(it.id)}" ${it.enabled ? "checked" : ""}><span>${it.enabled ? "aktiv" : "pausiert"}</span></label>`;
   },
   _v2FTile(it) {
     const tag = this._v2FTag(it), last = this._v2FLast(it), n = (it.resolved || []).length || (it.steps || []).length;
@@ -1400,6 +1404,7 @@ const M = {
     st.tab = "flows"; st.flow = null; st.imp = true; st.mel = false;
     if (pid) h.sel = pid;
     if (!h.data && !h.busy) this._v2HaiLoad(true); else this._render();
+    if (h.confirm) setTimeout(() => { const el = this.shadowRoot && this.shadowRoot.querySelector(".hfoot"); if (el) el.scrollIntoView({ block: "end", behavior: "smooth" }); }, 400);
   },
   _v2HaiTag(p, short) {
     const T = short ? { neu: ["g", "neu"], have: ["v2b", "gibt es"], ruht: ["g", "ruht"], live: ["ok", "✓ live"], later: ["g", "später"], no: ["g", "HA"] }
@@ -1489,7 +1494,7 @@ const M = {
     if (h.confirm === p.pid) {
       const after = (o) => o.others.filter((x) => x.st !== "live");
       foot = `<div class="hconf"><b>${esc(p.name)} umschalten</b>${p.olds.map((o) => `<div><span class="hst ${after(o).length ? "wait" : "off"}">${after(o).length ? "bleibt an" : "wird aus"}</span><span>${esc(o.alias)}${after(o).length ? `<small class="vhint"> – schaltet auch ${after(o).map((x) => esc(x.name)).join(", ")}; geht aus, wenn das auch live ist</small>` : ""}</span></div>`).join("")}
-        <div class="vhint">HomeRhythm-Ablauf geht an. Alte Automationen werden <b>ausgeschaltet, nicht gelöscht</b>. Nach 2 Tagen ohne Fehler kommt eine Meldung, bei einem Fehler sofort.</div>
+        <p class="vhint" style="margin:0">HomeRhythm-Ablauf geht an. Alte Automationen werden <b>ausgeschaltet, nicht gelöscht</b>. Nach 2 Tagen ohne Fehler kommt eine Meldung, bei einem Fehler sofort.</p>
         <div class="frow"><span class="sp"></span><button class="vbtn" data-a="v2haiconf" data-v="">Abbrechen</button>${act(p.st === "have" ? "adopt" : "switch", "Umschalten", true)}</div></div>`;
     } else if (p.st === "neu") foot = act("create", "Anlegen (ruht)", true) + act("later", "Später") + act("no", "Bleibt in HA") + `<span class="sp"></span><span class="vhint">ändert in HA noch nichts</span>`;
     else if (p.st === "have") foot = `<button class="vbtn pri" data-a="v2haiconf" data-v="${esc(p.pid)}">Nur alte abschalten …</button>` + (p.have ? `<button class="vbtn" data-a="v2flow" data-v="${esc(p.have)}">Vorhandenen Ablauf ansehen ›</button>` : "") + act("later", "Später");
@@ -1555,6 +1560,7 @@ const M = {
       case "v2lvl": case "v2sel": case "v2gap": case "v2segdel": case "v2linked": case "v2undo": case "v2save": return this._v2PlanClick(a, v);
       // 0.11.0: Aus Automationen übernehmen
       case "v2imp": this._v2HaiOpen(v); return true;
+      case "v2impsw": if (e) e.stopPropagation(); this._v2Hai().confirm = v; this._v2HaiOpen(v); return true;  // 0.11.2: Bestätigung im Assistenten
       case "v2impclose": st.imp = false; this._render(); return true;
       case "v2hairead": this._v2HaiLoad(true); return true;
       case "v2haisel": this._v2Hai().sel = v || null; this._v2Hai().confirm = null; this._render(); return true;

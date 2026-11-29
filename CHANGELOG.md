@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.11.2 – Schalter „aktiv“ statt „an/aus“, sicher bei übernommenen Abläufen
+- **UI v2, Abläufe:** Der Schalter an Kachel, Zeile und Ablauf-Seite heißt jetzt **„aktiv“ / „pausiert“** (vorher „an/aus“ – klang nach dem Gerät, gemeint ist der Zeitplan). Das Etikett eines ausgeschalteten Ablaufs heißt „pausiert“.
+- **Aus HA übernommen, noch ruhend:** statt des Kästchens der Knopf **„Übernehmen …“** – öffnet die Bestätigung im Assistenten (HomeRhythm aktiv, alte HA-Automationen aus). Etikett „HA schaltet noch“.
+- **Aus HA übernommen und live:** Pausieren fragt zuerst **„Zurück zu Home Assistant?“** (alte Automation wieder an). Nur wer ausdrücklich „nur pausieren“ bestätigt, pausiert ohne HA – dann schaltet niemand diese Geräte. So können HomeRhythm und Home Assistant nicht mehr versehentlich beide aus sein.
+
 ## 0.11.1 – Einfacher Zeitplan als Standard
 - **Einfacher Zeitplan: Ausschalten am selben Vormittag.** Bisher galt jede Aus-/Schließzeit vor 12:00 als „nach Mitternacht“ (Vorabend). Wird in der Zeile vorher am selben Vormittag eingeschaltet (z. B. 06:45 an, 09:00 aus), gilt sie jetzt für denselben Tag. „18:00 an, 00:30 aus“ bleibt Vorabend.
 - **„Erweitert → Einfach“ rechnet um,** wenn die Schaltpunkte genau in den einfachen Modus passen – nichts muss neu eingegeben werden. Passt es nicht, steht der Grund in der Rückfrage.

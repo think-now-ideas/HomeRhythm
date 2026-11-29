@@ -106,7 +106,7 @@ async def test_later_heat_and_rights(hass, setup, hass_ws_client, hass_read_only
         assert not r["success"] and r["error"]["code"] == "unauthorized"
     # Zustand der Karte (alle Nutzer): nur Anzahl, keine Konfiguration
     snap = setup.snapshot()["ha_import"]
-    assert set(snap) == {"open", "msgs", "today", "ruht"} and snap["open"] >= 1
+    assert set(snap) == {"open", "msgs", "today", "ruht", "flows"} and snap["open"] >= 1
 
 
 async def test_remove_integration_turns_automations_back_on(hass, setup, hass_ws_client):

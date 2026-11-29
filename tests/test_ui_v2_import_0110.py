@@ -124,3 +124,38 @@ async def test_house_rows_mid_width_name_has_room(state, server):
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
+
+
+async def test_0112_switch_on_imported_flows(state, server):
+    """0.11.2: ruhender übernommener Ablauf → „Von HA übernehmen …“ statt Kästchen; live → Pausieren fragt „Zurück zu HA?“."""
+    snap, _a = state
+    s = _snap(snap)
+    base = {"type": "plan", "kind": "switch", "icon": "💡", "wait": None, "week": [], "week_marks": [], "week_ticks": [], "resolved": [], "log": [], "points": [],
+            "conds": {"op": "and", "items": []}, "cond_text": "", "overlaps": [], "point_texts": [], "day_labels": [], "next": None, "state": None}
+    s["flows"]["items"] = [{**base, "id": "fa", "name": "Deko", "enabled": False}, {**base, "id": "fb", "name": "Licht Wohnzimmer", "enabled": True}]
+    ids = ["fa", "fb"]
+    s["ha_import"]["flows"] = {ids[0]: {"pid": "p000000000002", "st": "ruht"}}
+    if len(ids) > 1:
+        s["ha_import"]["flows"][ids[1]] = {"pid": "p000000000001", "st": "live"}
+    pg = await _open(server, width=1100)
+    try:
+        await _start(pg, s)
+        await pg.evaluate("q('[data-a=v2tab][data-v=flows]').click()")
+        t = await _until(pg, "Übernehmen …")
+        assert "HA schaltet noch" in t and "aktiv" in t and " an\n" not in t
+        await pg.evaluate("q('[data-a=v2impsw]').click()")
+        t = await _until(pg, "umschalten")
+        assert "nicht gelöscht" in t  # Bestätigung im Assistenten offen
+        if len(ids) > 1:
+            msgs = []
+            pg.on("dialog", lambda d: (msgs.append(d.message), asyncio.ensure_future(d.accept())))
+            await pg.evaluate("q('[data-a=v2impclose]').click()")
+            await _until(pg, "Übernehmen …")
+            await pg.evaluate(f"(() => {{ const i = q('input[data-a=fenabled][data-v={ids[1]}]'); i.click(); }})()")
+            await asyncio.sleep(0.4)
+            assert msgs and "Zurück zu Home Assistant" in msgs[0]
+            acts = [m for m in await pg.evaluate("SENT") if m["type"] == "home_rhythm/ha_import/act"]
+            assert acts[-1]["do"] == "back"
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)

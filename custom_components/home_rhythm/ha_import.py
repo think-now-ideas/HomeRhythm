@@ -266,9 +266,11 @@ class ImportManager:
             open_n = sum(1 for p in plist if self._state_of(p, autos) in ("neu", "have"))
         except Exception as err:  # noqa: BLE001 – die Karte soll auch ohne Import laufen
             _LOGGER.debug("HomeRhythm: Import-Analyse fehlgeschlagen: %s", err)
-            return {"open": 0, "msgs": [], "today": [], "ruht": []}
+            return {"open": 0, "msgs": [], "today": [], "ruht": [], "flows": {}}
         ruht = [it["flow"] for it in self.items.values() if it.get("st") == "ruht" and it.get("flow")]
-        return {"open": open_n, "msgs": self.messages(), "today": self.today_ha(), "ruht": ruht}
+        # 0.11.2: welcher Ablauf stammt aus dem Import (für den Schalter „aktiv“ an der Ablauf-Kachel)
+        flows = {it["flow"]: {"pid": pid, "st": it["st"]} for pid, it in self.items.items() if it.get("st") in ("ruht", "live") and it.get("flow")}
+        return {"open": open_n, "msgs": self.messages(), "today": self.today_ha(), "ruht": ruht, "flows": flows}
 
     def messages(self) -> list[dict[str, Any]]:
         """Nach dem Umschalten: 2 Tage ohne Fehler → ok (einmal), Fehler seit dem Umschalten → bad."""
