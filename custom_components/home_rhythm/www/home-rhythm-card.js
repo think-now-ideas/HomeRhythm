@@ -789,8 +789,28 @@
    * eine Abfrage `home_rhythm/state` und ein Abo `home_rhythm/subscribe`. Karten melden sich an/ab; die letzte, die
    * verschwindet, beendet das Abo (mit kurzer Verzögerung, damit ein Seitenwechsel nicht neu abonniert).
    */
+  /** Lesbarer Fehlertext (Fehler von Home Assistant sind oft Objekte ohne `message`). 0.10.0 */
+  const errText = (e) => {
+    if (e && e.code === "unknown_command") return "HomeRhythm ist noch nicht eingerichtet (Einstellungen → Geräte & Dienste → Integration hinzufügen → HomeRhythm).";
+    const msg = e && (e.message || (e.error && e.error.message));
+    if (msg) return `HomeRhythm: ${msg} – wird erneut versucht …`;
+    if (e && (e.code === 3 || e.code === "timeout")) return "Verbindung zu Home Assistant unterbrochen – wird erneut versucht …";
+    if (typeof e === "string") return e;
+    return "HomeRhythm konnte die Daten nicht laden – wird erneut versucht …";
+  };
+  window.__homeRhythmErrText = errText;  // für Tests
+  /** Kurzer Fehlertext für Meldungen in Fenstern und Formularen (nie „[object Object]“). */
+  const errMsg = (e) => (e && (e.message || (e.error && e.error.message))) || (typeof e === "string" ? e : e && e.code === 3 ? "Verbindung unterbrochen – bitte erneut versuchen" : "Fehler – bitte erneut versuchen");
+
   class HrStore {
-    constructor(conn) { this.conn = conn; this.cards = new Set(); this.data = null; this.error = null; this.at = 0; this._p = null; this._next = null; this._unsub = null; this._subbing = false; }
+    constructor(conn) {
+      this.conn = conn; this.cards = new Set(); this.data = null; this.error = null; this.at = 0; this._p = null; this._next = null; this._unsub = null; this._subbing = false;
+      this._retry = 0;
+      // 0.10.0: Nach einer Unterbrechung (App im Hintergrund, WLAN-Wechsel, HA-Neustart) selbst wieder laden –
+      // sobald die Verbindung wieder steht und sobald die Seite wieder sichtbar ist.
+      try { conn.addEventListener("ready", () => { this._retry = 0; this.fetch(); }); } catch (e) { /* ältere Verbindung ohne Ereignisse */ }
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && this.cards.size && Date.now() - this.at > 10000) this.fetch(); });
+    }
     add(card) {
       this.cards.add(card); clearTimeout(this._drop);
       if (!this._unsub && !this._subbing) this._subscribe();
@@ -824,10 +844,20 @@
     }
     _start() {
       this.at = Date.now();
-      const p = this._p = this.conn.sendMessagePromise({ type: "home_rhythm/state" })
-        .then((d) => { this.data = d; this.error = null; }, (e) => { this.error = e || new Error("Fehler"); })
-        .then(() => { if (this._p === p) this._p = null; for (const c of [...this.cards]) { try { c._onStore(this); } catch (e) { console.error(e); } } });
+      // 0.10.0: Zeitgrenze – bei abgerissener Verbindung kommt manchmal nie eine Antwort; ohne Grenze lud die Karte nie mehr nach.
+      let timer;
+      const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej({ code: "timeout", message: "keine Antwort von Home Assistant" }), 20000); });
+      const p = this._p = Promise.race([this.conn.sendMessagePromise({ type: "home_rhythm/state" }), timeout])
+        .then((d) => { this.data = d; this.error = null; this._retry = 0; }, (e) => { this.error = e || new Error("Fehler"); this._again(); })
+        .then(() => { clearTimeout(timer); if (this._p === p) this._p = null; for (const c of [...this.cards]) { try { c._onStore(this); } catch (e) { console.error(e); } } });
       return p;
+    }
+    /** Nach einem Fehler erneut versuchen: 5 s, 15 s, 30 s, dann jede Minute (solange Karten da sind). */
+    _again() {
+      clearTimeout(this._rt);
+      const wait = [5000, 15000, 30000][this._retry] || 60000;
+      this._retry += 1;
+      this._rt = setTimeout(() => { if (this.cards.size) this.fetch(); }, wait);
     }
     /** Daten für eine neue Karte: vorhandene nehmen, sonst laden (läuft schon eine Abfrage: mitbenutzen). */
     ensure(maxAge = 30000) {
@@ -1002,9 +1032,9 @@
           this._fetch();
         }
       } catch (e) {
-        this._error = e && e.code === "unknown_command"
-          ? "HomeRhythm ist noch nicht eingerichtet (Einstellungen → Geräte & Dienste → Integration hinzufügen → HomeRhythm)."
-          : (e && e.message) || String(e);
+        // 0.10.0: Kurze Unterbrechung (z. B. App kam aus dem Hintergrund): vorhandene Daten stehen lassen, der Speicher lädt selbst neu.
+        if (st.error && this._data && e === st.error) return;
+        this._error = errText(e);
       }
       if (this._v2Typing && this._v2Typing()) { this._v2Later = true; return; }  // 0.10.0: nach dem Verlassen des Feldes
       this._render();
@@ -1142,7 +1172,7 @@
       const card = main.parentElement;
       if (card) { card.classList.toggle("rcmode", this._roomMode); card.classList.toggle("knopf", this._knopf); }
       this.toggleAttribute("knopf", this._knopf);
-      if (this._error) { main.innerHTML = `<div class="${this._knopf ? "kmiss" : "empty"}">${esc(this._error)}</div>`; return; }
+      if (this._error) { main.innerHTML = this._knopf ? `<div class="kmiss" title="${esc(this._error)}">keine Verbindung …</div>` : `<div class="empty">${esc(this._error)}</div>`; return; }
       if (!this._data) { main.innerHTML = this._knopf ? `<div class="kmiss">Lade …</div>` : `<div class="empty">Lade …</div>`; return; }
       if (this._roomMode) {
         // `area:` ohne passenden Raum: kleine, unauffällige Zeile statt Fehlerkasten
@@ -1464,7 +1494,7 @@
       try {
         await this._ws({ type: "home_rhythm/room/manual", room_id: this._rid, ...msg });
         this._rcAsk = null; this._rcErr = null;
-      } catch (e) { this._rcErr = (e && e.message) || String(e); }
+      } catch (e) { this._rcErr = errMsg(e); }
       await this._fetch();
     }
 
@@ -1917,7 +1947,7 @@
         await this._fetch();
         if (this._open.has(d.room)) this._loadPreview(d.room);
       } catch (e) {
-        d.error = (e && e.message) || String(e);
+        d.error = errMsg(e);
         this._renderToday();
       }
     }
@@ -2110,7 +2140,7 @@
     }
 
     async _reqCall(msg) {
-      try { await this._ws(msg); } catch (e) { alert((e && e.message) || String(e)); }
+      try { await this._ws(msg); } catch (e) { alert(errMsg(e)); }
       await this._fetch();
     }
 
@@ -2129,7 +2159,7 @@
         return;
       }
       if (a === "reqnew") {
-        try { await this._reqNew(v); } catch (e) { alert((e && e.message) || String(e)); }
+        try { await this._reqNew(v); } catch (e) { alert(errMsg(e)); }
         await this._fetch();
       }
     }
@@ -2262,7 +2292,7 @@
       this._tlLoading = key;
       const [day] = key.split("|");
       try { this._tlCache[key] = await this._ws({ type: "home_rhythm/timeline", date: day, assume: this._assumeReq() }); }
-      catch (e) { this._tlCache[key] = { error: (e && e.message) || String(e), events: [] }; }
+      catch (e) { this._tlCache[key] = { error: errMsg(e), events: [] }; }
       this._tlLoading = null;
       if (this._tab === "overview") this._render();
     }
@@ -2372,7 +2402,7 @@
       this._dayLoading = key;
       const [day] = key.split("|");
       try { this._dayCache[key] = await this._ws({ type: "home_rhythm/day_states", date: day, assume: this._assumeReq() }); }
-      catch (e) { this._dayCache[key] = { error: (e && e.message) || String(e) }; }
+      catch (e) { this._dayCache[key] = { error: errMsg(e) }; }
       this._dayLoading = null;
       if (this._tab === "overview") this._render();
     }
@@ -2594,7 +2624,7 @@
           if (it && it.type === "plan" && !!it.skip !== q.skip) await this._ws({ type: "home_rhythm/flow/skip", flow_id: q.id });
         }
         this._q = null; this._renderQ(); this._dayCache = {}; await this._fetch();
-      } catch (e) { q.err = (e && e.message) || String(e); this._renderQ(); }
+      } catch (e) { q.err = errMsg(e); this._renderQ(); }
     }
 
     /** Klicks im Bedien-Fenster. */
@@ -2892,7 +2922,7 @@
           if (!this._fedit || seq !== this._fpSeq) return; // veraltete Antwort
           this._fedit.preview = res.error ? null : res;
           this._fedit.error = res.error || null;
-        } catch (e) { if (this._fedit) this._fedit.error = (e && e.message) || String(e); }
+        } catch (e) { if (this._fedit) this._fedit.error = errMsg(e); }
         const pane = this.shadowRoot.getElementById("fprev");
         if (pane) pane.innerHTML = this._flowPreviewHtml();
         // „heute ≈ …“ hängt an den Sonnenzeiten der Vorschau
@@ -3712,7 +3742,7 @@
         await this._fetch();
         if (res.native_error) alert(`Gespeichert, aber automations.yaml konnte nicht geschrieben werden: ${res.native_error}`);
       } catch (e) {
-        ed.error = (e && e.message) || String(e);
+        ed.error = errMsg(e);
         const pane = this.shadowRoot.getElementById("fprev");
         if (pane) pane.innerHTML = this._flowPreviewHtml();
       }
@@ -4330,7 +4360,7 @@
           if (!this._editor) return;
           this._editor.preview = r.days;
           this._editor.error = null;
-        } catch (e) { if (this._editor) this._editor.error = e.message || String(e); }
+        } catch (e) { if (this._editor) this._editor.error = errMsg(e); }
         this._renderPreviewOnly();
       }, 250);
     }
@@ -4382,7 +4412,7 @@
         this._tab = "heat";
         this._closeEditor();
       } catch (e) {
-        this._editor.error = e.message || String(e);
+        this._editor.error = errMsg(e);
         this._renderEditor();
       }
     }
@@ -4424,7 +4454,7 @@
       else if (a === "lvlcancel") { this._levelDraft = null; this._levelErr = null; this._levelsDirtyShown = false; this._render(); }
       else if (a === "lvlsave") {
         try { await this._ws({ type: "home_rhythm/levels/save", levels: this._levelDraft }); this._levelDraft = null; this._levelErr = null; this._levelsDirtyShown = false; await this._fetch(); }
-        catch (e) { this._levelErr = e.message || String(e); this._render(); }
+        catch (e) { this._levelErr = errMsg(e); this._render(); }
       }
       else if (a === "seasonauto") { await this._ws({ type: "home_rhythm/season_auto/set", enabled: v === "1" }); this._fetch(); }
       else if (["reqgo", "reqopen", "reqset", "reqnone", "reqnew", "reqwd", "reqpick"].includes(a)) await this._reqClick(a, v, t);
@@ -4616,7 +4646,7 @@
       const first = !this._hass; this._hass = hass;
       if (first) {
         const st = hrStore(hass);  // gemeinsamer Speicher – meist schon geladen
-        st.ensure(60000).then(() => { if (st.error) throw st.error; this._data = st.data; this._render(); }).catch((e) => { this._err = (e && e.message) || String(e); this._render(); });
+        st.ensure(60000).then(() => { if (st.error) throw st.error; this._data = st.data; this._render(); }).catch((e) => { this._err = errMsg(e); this._render(); });
       }
     }
     _set(patch) {
