@@ -1,0 +1,44 @@
+"""0.10.0: Gas-Sensoren in den Optionen; der Zustand meldet Einheit und Probleme (ohne Zustandsklasse keine Statistik)."""
+import pytest
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.home_rhythm.const import DOMAIN
+
+
+@pytest.fixture
+async def ctrl_with(hass, enable_custom_integrations):
+    async def make(options, states):
+        await async_setup_component(hass, "homeassistant", {})
+        for eid, (val, attrs) in states.items():
+            hass.states.async_set(eid, val, attrs)
+        entry = MockConfigEntry(domain=DOMAIN, data={}, options=options)
+        entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        return hass.data[DOMAIN]["controller"]
+    return make
+
+
+async def test_gas_ok_and_water(ctrl_with):
+    ctrl = await ctrl_with({"gas_sensor": "sensor.gas_h", "gas_ww_sensor": "sensor.gas_w", "gas_kwh_per_m3": 10.3},
+                           {"sensor.gas_h": ("8.9", {"unit_of_measurement": "m³", "state_class": "total_increasing", "friendly_name": "Gas Heizung"}),
+                            "sensor.gas_w": ("1.2", {"unit_of_measurement": "kWh", "state_class": "total"})})
+    g = ctrl.snapshot()["energy"]["gas"]
+    assert g["heating"] == {"entity_id": "sensor.gas_h", "name": "Gas Heizung", "unit": "m³", "problem": None}
+    assert g["water"]["unit"] == "kWh" and g["water"]["problem"] is None
+    assert g["kwh_per_m3"] == 10.3
+
+
+async def test_gas_problems(ctrl_with):
+    ctrl = await ctrl_with({"gas_sensor": "sensor.gas_h", "gas_ww_sensor": "sensor.fehlt"},
+                           {"sensor.gas_h": ("8.9", {"unit_of_measurement": "m³"})})
+    g = ctrl.snapshot()["energy"]["gas"]
+    assert "Zustandsklasse" in g["heating"]["problem"]
+    assert g["water"]["problem"] == "nicht gefunden"
+
+
+async def test_gas_none(ctrl_with):
+    ctrl = await ctrl_with({}, {})
+    g = ctrl.snapshot()["energy"]["gas"]
+    assert g["heating"] is None and g["water"] is None and g["kwh_per_m3"] == 10.0

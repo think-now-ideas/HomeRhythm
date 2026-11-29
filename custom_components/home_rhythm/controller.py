@@ -29,6 +29,7 @@ from . import controls as CT
 from . import roomtemp as RT
 from .radio import RadioLog
 from .const import (
+    AUTO_RESET_MAX,
     CONF_HOLIDAY_AS,
     CONF_VACATION_AS,
     CONF_AWAY_TEMP,
@@ -37,6 +38,9 @@ from .const import (
     CONF_PRESENCE_ENTITY,
     CONF_GAS_PRICE,
     CONF_GAS_PRICE_ENTITY,
+    CONF_GAS_KWH_M3,
+    CONF_GAS_SENSOR,
+    CONF_GAS_WW_SENSOR,
     CONF_HOT_ABOVE,
     CONF_HYSTERESIS,
     CONF_SUMMER_VALUE,
@@ -138,6 +142,9 @@ class HomeRhythmController:
         self.results: dict[str, E.Result] = {}  # Raum (ohne Abweichung je Thermostat)
         self.dev_results: dict[str, E.Result] = {}  # "raum|climate.x" → Ergebnis für dieses Thermostat
         self._last_sent: dict[str, dict[str, Any]] = {}
+        # 0.10.0: „auto“ am Thermostat zurückgestellt (je Entität Zeitpunkte, 24 h) und „aufgegeben bis“
+        self._auto_resets: dict[str, list[datetime]] = {}
+        self._auto_gaveup: dict[str, datetime] = {}
         self._own_contexts: deque[str] = deque(maxlen=200)
         self._unsubs: list[CALLBACK_TYPE] = []
         self._climate_unsub: CALLBACK_TYPE | None = None
@@ -659,6 +666,34 @@ class HomeRhythmController:
         vals = [v for _t, v in self._outdoor_samples]
         return round(sum(vals) / len(vals), 1)
 
+    def _gas_info(self) -> dict[str, Any]:
+        """0.10.0: gewählte Gas-Sensoren für die Gas-Fakten in UI v2.
+
+        Die Werte selbst holt die Karte aus der Langzeit-Statistik von HA („change“ je Stunde/Tag): Die zählt bei
+        Tageszählern, die (auch verspätet, z. B. 1:30) auf 0 zurückspringen, richtig weiter. Dafür braucht der Sensor
+        eine Zustandsklasse total/total_increasing – fehlt sie, meldet `problem` das.
+        """
+        def one(eid: str) -> dict[str, Any] | None:
+            if not eid:
+                return None
+            st = self.hass.states.get(eid)
+            if st is None:
+                return {"entity_id": eid, "name": eid, "unit": None, "problem": "nicht gefunden"}
+            unit = st.attributes.get("unit_of_measurement")
+            sc = st.attributes.get("state_class")
+            problem = None
+            if sc not in ("total", "total_increasing"):
+                problem = "keine Zustandsklasse total/total_increasing – HA führt dafür keine Statistik"
+            elif unit not in ("m³", "kWh", "MWh", "Wh"):
+                problem = f"Einheit {unit or 'fehlt'} – erwartet m³ oder kWh"
+            return {"entity_id": eid, "name": st.attributes.get("friendly_name") or eid, "unit": unit, "problem": problem}
+
+        return {
+            "heating": one(str(self.options.get(CONF_GAS_SENSOR) or "")),
+            "water": one(str(self.options.get(CONF_GAS_WW_SENSOR) or "")),
+            "kwh_per_m3": float(self.options.get(CONF_GAS_KWH_M3) or 10.0),
+        }
+
     def _price(self, value_key: str, entity_key: str) -> tuple[float, str]:
         """Preis in ct/kWh – aus Entität (falls gesetzt und gültig), sonst fester Wert."""
         eid = self.options.get(entity_key)
@@ -996,6 +1031,9 @@ class HomeRhythmController:
         key = f"{room_id}|{entity_id}"
         last = self._last_sent.get(key)
         now = dt_util.utcnow()
+        gaveup = self._auto_gaveup.get(entity_id)
+        if gaveup and now < gaveup and state is not None and state.state == "auto":
+            return  # 0.10.0: wiederholt auf „auto“ gestellt – nicht dagegen ansenden
         # Klimaanlage im Sommer/Urlaub: einmal ausschalten, danach in Ruhe lassen (z. B. zum Kühlen).
         if one_shot and result.rule in (E.RULE_SEASON, E.RULE_AWAY, E.RULE_ABSENT):
             if last and last.get("rule") == result.rule:
@@ -1391,6 +1429,8 @@ class HomeRhythmController:
         if want and self._matches(new, want):
             return
         kind, name, ref = self._source_of(ctx)
+        if new.state == "auto" and self._auto_reset(room_id, entity_id, kind, name, ref, new, want):
+            return  # 0.10.0: eigener Wochenplan im Gerät – keine Hand-Änderung
         if kind == "device" and self._at_limit(new):
             # „Dauerhaft an“ (HA meldet bei Fritz!DECT 30 °C) oder Höchstwert ohne HA-Ursache – z. B. Boost am Gerät,
             # Fenster-/Frostlogik oder ein Regler darunter. Nicht als Hand-Änderung übernehmen und NICHT an die
@@ -1488,6 +1528,54 @@ class HomeRhythmController:
             return abs(float(cur) - float(prev_temp)) <= self._tolerance(new)
         except (TypeError, ValueError):
             return False
+
+    def _auto_reset(self, room_id: str, entity_id: str, kind: str, name: str, ref: str | None, new, want: dict[str, Any] | None) -> bool:
+        """0.10.0: Thermostat steht auf „auto“ (eigener Wochenplan im Gerät).
+
+        Gilt nur für die Art „Thermostat direkt“ und nur, wenn der Raum den Gerätemodus nicht ausdrücklich behalten
+        will (`keep_device_mode`). Dann ist ein Sollwert-Wechsel in „auto“ KEINE Hand-Änderung (Fall 23./24.11.:
+        Gerätezeitplan galt bis zum nächsten Plan-Wechsel). HomeRhythm stellt einmal auf „heat“ zurück und sendet
+        seinen Sollwert. Passiert das in 24 h zum AUTO_RESET_MAX-ten Mal, hört HomeRhythm auf (kein Hin und Her mit
+        einer App/Automation) und meldet es; bis 24 h nach dem letzten Zurückstellen bleibt das Gerät dann auf „auto“.
+        True = erledigt, nicht weiter als Hand-Änderung behandeln.
+        """
+        room = self.rooms[room_id]
+        if (room.get("kind") or "direct") != "direct" or room.get("keep_device_mode"):
+            return False
+        if not want or want.get("hvac") != "heat":
+            return False  # z. B. Plan „aus“ – dann normal behandeln
+        now = dt_util.utcnow()
+        until = self._auto_gaveup.get(entity_id)
+        if until and now < until:
+            return True  # aufgegeben: Gerät steuert selbst, keine Hand-Änderung
+        self._auto_gaveup.pop(entity_id, None)
+        times = [t for t in self._auto_resets.get(entity_id, []) if (now - t).total_seconds() < 86400]
+        key = f"{room_id}|{entity_id}"
+        if len(times) >= AUTO_RESET_MAX:
+            self._auto_gaveup[entity_id] = times[-1] + timedelta(hours=24)
+            self._auto_resets[entity_id] = times
+            self._log_foreign(entity_id, kind, name, ref, new, note=f"wiederholt auf auto gestellt – HomeRhythm stellt nicht mehr zurück (bis {dt_util.as_local(self._auto_gaveup[entity_id]):%H:%M})")
+            _LOGGER.warning("HomeRhythm: %s wurde in 24 h %d× auf „auto“ gestellt – HomeRhythm stellt nicht mehr zurück. "
+                            "Eigener Wochenplan im Thermostat, App oder Automation? Im Raum unter Geräte „Thermostat-Modus nicht ändern“ wählen, "
+                            "wenn „auto“ gewollt ist.", entity_id, len(times) + 1)
+            self.hass.async_create_task(self.async_save())
+            return True
+        times.append(now)
+        self._auto_resets[entity_id] = times
+        self._log_foreign(entity_id, kind, name, ref, new, note="auf auto gestellt (eigener Wochenplan im Gerät?) → zurück auf Heizen")
+        last = self._last_sent.get(key) or {}
+        self._last_sent[key] = {**last, "want": want, "at": now - timedelta(seconds=RESYNC_SECONDS + 1)}  # sofort neu senden
+        self.hass.async_create_task(self.async_update(apply=True))
+        return True
+
+    def auto_info(self, entity_id: str) -> dict[str, Any] | None:
+        """Für die Karte: wie oft in 24 h von „auto“ zurückgestellt, ob aufgegeben."""
+        now = dt_util.utcnow()
+        times = [t for t in self._auto_resets.get(entity_id, []) if (now - t).total_seconds() < 86400]
+        until = self._auto_gaveup.get(entity_id)
+        if not times and not (until and now < until):
+            return None
+        return {"resets": len(times), "gave_up_until": until.isoformat() if until and now < until else None}
 
     def _log_foreign(self, entity_id: str, kind: str, name: str, ref: str | None, new, note: str | None = None) -> None:
         try:
@@ -1673,9 +1761,18 @@ class HomeRhythmController:
             "enabled": bool(data.get("enabled", old.get("enabled", True))),
             "linked": bool(data.get("linked", old.get("linked", True))),
             "party_room": bool(data.get("party_room", old.get("party_room", False))),
+            "keep_device_mode": bool(data.get("keep_device_mode", old.get("keep_device_mode", False))),  # 0.10.0
+            "schedule_like": E.normalize_like(data.get("schedule_like") if "schedule_like" in data else old.get("schedule_like")),  # 0.10.0
             "humidity_entity": str(data.get("humidity_entity", old.get("humidity_entity", "")) or ""),
             "rules": E.normalize_rules(data.get("rules") if "rules" in data else old.get("rules")),
         }
+        # 0.10.0: Wurde ein verknüpfter Tag selbst geändert (z. B. im Editor von UI v1, der keine Verknüpfung kennt),
+        # löst sich die Verknüpfung – sonst würde die Änderung beim Kopieren überschrieben.
+        old_sched = old.get("schedule") or {}
+        for day, src in list(room["schedule_like"].items()):
+            if "schedule" in data and room["schedule"].get(day) != old_sched.get(day) and room["schedule"].get(day) != room["schedule"].get(src):
+                room["schedule_like"].pop(day)
+        room["schedule"] = E.resolve_like(room["schedule"], room["schedule_like"])  # verknüpfte Tage als Kopie mitspeichern
         room["ac_entities"] = list(dict.fromkeys(e for e in (data.get("ac_entities", room_acs(old)) or []) if e))
         room["ac"] = self._normalize_ac(data.get("ac", old.get("ac")))
         if set(room["ac_entities"]) & set(room["climate_entities"]):
@@ -2193,6 +2290,7 @@ class HomeRhythmController:
                         "heat": None if (g := self.gone(eid)) else self.heat_info(eid),
                         "not_taken": self.stuck_info(room_id, eid),
                         "radio": None if g else self.radio_info(room_id, eid),
+                        "auto": None if g else self.auto_info(eid),  # 0.10.0
                         "gone": g,
                     }
                 )
@@ -2316,6 +2414,7 @@ class HomeRhythmController:
             "break_even_cop": round(prices.break_even_cop, 2),
             "hysteresis": float(self.options[CONF_HYSTERESIS]),
             "default_ac": DEFAULT_AC,
+            "gas": self._gas_info(),
         }
         return {
             "start_tab": self.start_tab,

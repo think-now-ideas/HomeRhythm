@@ -21,6 +21,10 @@ CONF_OUTDOOR_AGG = "outdoor_aggregate"  # "mean" oder "min"
 CONF_OUTDOOR_MINUTES = "outdoor_minutes"
 CONF_GAS_PRICE = "gas_price"  # ct/kWh
 CONF_GAS_PRICE_ENTITY = "gas_price_entity"
+# 0.10.0: Gasverbrauch (Tageszähler oder Zählerstand, m³ oder kWh) – für Gas-Fakten in UI v2
+CONF_GAS_SENSOR = "gas_sensor"
+CONF_GAS_WW_SENSOR = "gas_ww_sensor"  # Warmwasser, freiwillig (nur Haus-Summe)
+CONF_GAS_KWH_M3 = "gas_kwh_per_m3"  # Brennwert × Zustandszahl (Gasrechnung)
 CONF_BOILER_EFF = "boiler_efficiency"  # %
 CONF_POWER_PRICE = "power_price"  # ct/kWh
 CONF_POWER_PRICE_ENTITY = "power_price_entity"
@@ -47,6 +51,9 @@ DEFAULTS = {
     CONF_OUTDOOR_MINUTES: 60,
     CONF_GAS_PRICE: 12.0,
     CONF_GAS_PRICE_ENTITY: "",
+    CONF_GAS_SENSOR: "",
+    CONF_GAS_WW_SENSOR: "",
+    CONF_GAS_KWH_M3: 10.0,
     CONF_BOILER_EFF: 90,
     CONF_POWER_PRICE: 35.0,
     CONF_POWER_PRICE_ENTITY: "",
@@ -79,6 +86,8 @@ STUCK_SECONDS = 300
 STUCK_SECONDS_SLOW = 1200
 # 0.9.17: nach dem Start von HA so lange „nicht erreichbar“ nicht als Funkproblem zählen (alle Geräte kommen erst)
 STARTUP_GRACE_SECONDS = 300
+# 0.10.0: Thermostat (Art „direkt“) auf „auto“ (eigener Wochenplan im Gerät) → zurück auf „heat“, höchstens so oft in 24 h
+AUTO_RESET_MAX = 3
 
 # Reiter, mit denen die Karte öffnen kann
 START_TABS = ("overview", "heat", "flows", "devices", "radio", "setup")

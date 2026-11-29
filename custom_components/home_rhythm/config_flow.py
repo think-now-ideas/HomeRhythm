@@ -20,6 +20,9 @@ from .const import (
     CONF_PRESENCE_ENTITY,
     CONF_GAS_PRICE,
     CONF_GAS_PRICE_ENTITY,
+    CONF_GAS_KWH_M3,
+    CONF_GAS_SENSOR,
+    CONF_GAS_WW_SENSOR,
     CONF_HOME_VALUE,
     CONF_HOT_ABOVE,
     CONF_HYSTERESIS,
@@ -89,6 +92,9 @@ def _energy_schema(values: dict[str, Any]) -> vol.Schema:
             vol.Required(CONF_OUTDOOR_MINUTES, default=int(v[CONF_OUTDOOR_MINUTES])): _num(0, 360, 5, "min"),
             vol.Required(CONF_GAS_PRICE, default=float(v[CONF_GAS_PRICE])): _num(1, 100, 0.01, "ct/kWh"),
             vol.Optional(CONF_GAS_PRICE_ENTITY, description={"suggested_value": v[CONF_GAS_PRICE_ENTITY]}): _ent(["sensor", "input_number", "number"]),
+            vol.Optional(CONF_GAS_SENSOR, description={"suggested_value": v[CONF_GAS_SENSOR]}): _ent(["sensor"]),
+            vol.Optional(CONF_GAS_WW_SENSOR, description={"suggested_value": v[CONF_GAS_WW_SENSOR]}): _ent(["sensor"]),
+            vol.Required(CONF_GAS_KWH_M3, default=float(v[CONF_GAS_KWH_M3])): _num(5, 15, 0.01, "kWh/m³"),
             vol.Required(CONF_BOILER_EFF, default=float(v[CONF_BOILER_EFF])): _num(50, 110, 1, "%"),
             vol.Required(CONF_POWER_PRICE, default=float(v[CONF_POWER_PRICE])): _num(1, 150, 0.01, "ct/kWh"),
             vol.Optional(CONF_POWER_PRICE_ENTITY, description={"suggested_value": v[CONF_POWER_PRICE_ENTITY]}): _ent(["sensor", "input_number", "number"]),
@@ -100,7 +106,7 @@ def _energy_schema(values: dict[str, Any]) -> vol.Schema:
 
 
 MODE_ENTITY_KEYS = (CONF_SEASON_ENTITY, CONF_VACATION_ENTITY, CONF_WORKDAY_ENTITY, CONF_PRESENCE_ENTITY)
-ENERGY_ENTITY_KEYS = (CONF_GAS_PRICE_ENTITY, CONF_POWER_PRICE_ENTITY)
+ENERGY_ENTITY_KEYS = (CONF_GAS_PRICE_ENTITY, CONF_POWER_PRICE_ENTITY, CONF_GAS_SENSOR, CONF_GAS_WW_SENSOR)
 
 
 def _clean(user_input: dict[str, Any], entity_keys: tuple[str, ...]) -> dict[str, Any]:
@@ -108,7 +114,7 @@ def _clean(user_input: dict[str, Any], entity_keys: tuple[str, ...]) -> dict[str
     out = dict(user_input)
     for key in entity_keys:
         out.setdefault(key, "")
-    for key in (CONF_AWAY_TEMP, CONF_GAS_PRICE, CONF_POWER_PRICE, CONF_HYSTERESIS, CONF_BOILER_EFF, CONF_WINTER_BELOW, CONF_HOT_ABOVE):
+    for key in (CONF_AWAY_TEMP, CONF_GAS_PRICE, CONF_POWER_PRICE, CONF_HYSTERESIS, CONF_BOILER_EFF, CONF_WINTER_BELOW, CONF_HOT_ABOVE, CONF_GAS_KWH_M3):
         if key in out:
             out[key] = float(out[key])
     if CONF_COOL_VALUES in entity_keys or entity_keys == MODE_ENTITY_KEYS:

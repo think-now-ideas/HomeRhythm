@@ -178,6 +178,28 @@ def fmt_hm(minutes: int) -> str:
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
 
 
+def normalize_like(like: Any) -> dict[str, str]:
+    """0.10.0: verknüpfte Tagesarten, z. B. {"sa": "wd", "so": "sa"} = Samstag wie Mo–Fr, Sonntag wie Samstag."""
+    out: dict[str, str] = {}
+    if isinstance(like, dict):
+        if like.get("sa") == "wd":
+            out["sa"] = "wd"
+        if like.get("so") in ("wd", "sa"):
+            out["so"] = like["so"]
+    return out
+
+
+def resolve_like(schedule: dict[str, Any], like: dict[str, str]) -> dict[str, Any]:
+    """Verknüpfte Tage als Kopie ihrer Vorlage ablegen. So rechnet der Rest (und eine ältere Version nach einem
+    Zurückspielen) ganz normal mit dem Plan – die Verknüpfung bestimmt nur, was beim Speichern kopiert wird."""
+    out = dict(schedule)
+    if like.get("sa") == "wd":
+        out["sa"] = [list(b) for b in out.get("wd", [])]
+    if like.get("so"):
+        out["so"] = [list(b) for b in out.get(like["so"], [])]
+    return out
+
+
 def normalize_schedule(schedule: dict[str, Any] | None) -> dict[str, list[list[Any]]]:
     """Prüft und sortiert Zeitblöcke. Blöcke: [start, ende, stufe]."""
     out: dict[str, list[list[Any]]] = {}

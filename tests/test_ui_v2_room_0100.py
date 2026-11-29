@@ -22,6 +22,11 @@ MOCK = """(s) => {
           const rooms = state.rooms.filter((r) => (r.climates || []).length).map((r) => ({ id: r.id, name: r.name }));
           return { rooms, flows: [], slots: Array.from({ length: 96 }, (_, q) => ({ r: rooms.map(() => [q < 28 ? "nacht" : "komfort", q < 28 ? 17 : 21, "heat", null, null, null, false]), f: [] })) };
         }
+        if (m.type === "recorder/statistics_during_period") {  // je 5 Min. 0,05 m³ ab gestern 0 Uhr
+          const out = [], a = Date.parse(m.start_time), b = Date.parse(m.end_time);
+          for (let t = a; t < b; t += 300000) out.push({ start: t, end: t + 300000, change: 0.05 });
+          return { [m.statistic_ids[0]]: out };
+        }
         if (m.type === "history/history_during_period") {
           const end = Date.parse(m.end_time) / 1000, out = {};
           for (const e of m.entity_ids) out[e] = [
@@ -109,7 +114,7 @@ async def test_room_plan_edit_and_save(state, server):
 
 
 async def test_room_plan_gap_copy_and_undo(state, server):
-    """Lücke antippen legt einen Abschnitt an; „= Mo–Fr“ kopiert; „Geändert“ nur bei Unterschieden; Verwerfen stellt alles zurück."""
+    """Lücke antippen legt einen Abschnitt an; „wie Mo–Fr“ verknüpft (zieht mit); Verwerfen stellt alles zurück."""
     snap, _a = state
     pg = await _open(server)
     try:
@@ -119,10 +124,16 @@ async def test_room_plan_gap_copy_and_undo(state, server):
             await pg.evaluate("q('[data-a=v2gap]').click()")
             await _until(pg, "Abschnitt löschen")
             assert await pg.evaluate("document.getElementById('c').shadowRoot.querySelectorAll('.pdt .wb button:not(.gap)').length") == before + 1
-        await pg.evaluate("q('[data-a=v2copy][data-v=sa]').click()")
+        await pg.evaluate("(() => { const x = q('select[data-a=v2like][data-v=sa]'); x.value = 'wd'; x.dispatchEvent(new Event('change', { bubbles: true })); })()")
         await asyncio.sleep(0.2)
-        same = await pg.evaluate("(() => { const r = document.getElementById('c')._editor.room; return JSON.stringify(r.schedule.sa) === JSON.stringify(r.schedule.wd); })()")
+        same = await pg.evaluate("(() => { const r = document.getElementById('c')._editor.room; return JSON.stringify(r.schedule.sa) === JSON.stringify(r.schedule.wd) && r.schedule_like.sa === 'wd'; })()")
         assert same
+        # verknüpfter Tag: Abschnitte nicht einzeln wählbar, Mo–Fr ändern zieht Samstag mit
+        assert await pg.evaluate("!q('[data-a=v2sel][data-v^=\"sa:\"]') && !!q('[data-a=v2linked][data-v=sa]')")
+        await pg.evaluate("q('[data-a=v2sel][data-v=\"wd:0\"]').click()")
+        await pg.evaluate("""() => { const i = q('input[data-a=v2segf][data-k="0"]'); i.value = '04:45'; i.dispatchEvent(new Event('change', { bubbles: true })); }""")
+        await asyncio.sleep(0.2)
+        assert await pg.evaluate("document.getElementById('c')._editor.room.schedule.sa[0][0]") == "04:45"
         # „Geändert“ zählt nur echte Unterschiede: eine Stufe ändern
         await pg.evaluate("q('[data-a=v2lvl][data-v=\"nacht:-0.5\"]').click()")
         t = await _until(pg, "Geändert")
@@ -205,6 +216,43 @@ async def test_house_modes_and_preview(state, server):
         await pg.evaluate("q('[data-a=v2prev]').click()")
         t = await _until(pg, "Als Nächstes")
         assert "(angenommen)" not in t and await pg.evaluate("!q('.v2 .house .tag.v')")
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)
+
+
+async def test_gas_facts(state, server):
+    """Gas-Sensor gewählt: Kopf zeigt Gas heute/gestern aus der HA-Statistik, Balken je 2 Stunden, Anteil im Raum."""
+    snap, _a = state
+    snap = json.loads(json.dumps(snap))
+    snap.setdefault("energy", {})["gas"] = {"heating": {"entity_id": "sensor.gas_heute", "name": "Gas", "unit": "m³", "problem": None}, "water": None, "kwh_per_m3": 10}
+    snap["energy"]["gas_ct"] = 10
+    pg = await _open(server)
+    try:
+        await pg.evaluate(MOCK, snap)
+        t = await _until(pg, "Gas heute")
+        assert "gestern" in t and "14,4 m³" in t  # 24 h × 12 × 0,05 m³
+        assert await pg.evaluate("document.getElementById('c').shadowRoot.querySelectorAll('.gbars i').length") >= 12
+        sent = [m for m in await pg.evaluate("SENT") if m["type"] == "recorder/statistics_during_period"]
+        assert sent and sent[0]["period"] == "5minute" and sent[0]["types"] == ["change"]
+        await pg.evaluate("q('[data-a=v2tab][data-v=rooms]').click()")
+        t = await _until(pg, "des Hauses")
+        assert "Gas heute ≈" in t
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)
+
+
+async def test_gas_sensor_problem(state, server):
+    """Sensor ohne Zustandsklasse: keine Zahlen, sondern „Sensor prüfen ⚠“."""
+    snap, _a = state
+    snap = json.loads(json.dumps(snap))
+    snap.setdefault("energy", {})["gas"] = {"heating": {"entity_id": "sensor.gas", "name": "Gas", "unit": "m³", "problem": "keine Zustandsklasse"}, "water": None, "kwh_per_m3": 10}
+    pg = await _open(server)
+    try:
+        await pg.evaluate(MOCK, snap)
+        t = await _until(pg, "Sensor prüfen")
+        assert "Gas heute" not in t
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
