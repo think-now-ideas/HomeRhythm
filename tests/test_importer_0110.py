@@ -57,10 +57,12 @@ def test_four_automations_one_plan_simple_with_day_types():
     assert rows["sa"]["open"] == {"ref": "time", "time": "08:30"}
     assert rows["vacwd"]["like"] in ("sa", "so") and f["simple"]["close"] == {"ref": "sunset", "offset": 90, "unit": "min"}
     assert any(m["k"] == "join" for m in res["merge"])
-    # „Sonne +90 UND 23:00“ schaltet im Sommer zweimal – das kann der einfache Modus nicht exakt → Erweitert mit beiden Zeiten
+    # 0.11.1: „Sonne +90 ODER 23:00“ (zwei Auslöser) = „spätestens 23:00“ + Absicherung 23:00 → bleibt einfach, mit Hinweis
     autos[2]["config"]["triggers"].append({"trigger": "time", "at": "23:00:00"})
     (p2,) = props(I.analyze(autos, ENV))
-    assert p2["flow"]["mode"] == "advanced" and sum(x["action"] == "close" for x in p2["flow"]["points"]) == 2
+    s2 = p2["flow"]["simple"]
+    assert p2["flow"]["mode"] == "simple" and s2["close"]["latest"] == "23:00" and s2["guard"] == "23:00"
+    assert any("spätestens 23:00" in n for n in p2["notes"])
 
 
 def test_workday_without_vacation_is_exact_for_vacation_at_home():
@@ -181,3 +183,39 @@ def test_weekday_plus_vacation():
     pts = p["flow"]["points"]
     assert pts[0]["days"] == "custom" and pts[0]["weekdays"] == [0, 1, 2, 3, 4]
     assert p["flow"]["conds"]["items"] == [{"key": "vacation", "op": "is", "value": ["Urlaub unterwegs", "kein Urlaub"]}]
+
+
+def test_0111_morning_off_same_day_is_simple():
+    """0.11.1: 06:45 an, 09:00 aus (Fernseher) – Ausschalten am selben Vormittag ist kein „Vorabend“ → einfacher Zeitplan."""
+    on = lambda aid, at, conds: time_auto(aid, at, [{"action": "switch.turn_on", "target": {"entity_id": "switch.tv"}}], conds)  # noqa: E731
+    off = lambda aid, at, conds: time_auto(aid, at, [{"action": "switch.turn_off", "target": {"entity_id": "switch.tv"}}], conds)  # noqa: E731
+    autos = [on("t1", "06:45:00", [{"condition": "and", "conditions": [WORK, NOT_VAC_HOME]}]), on("t2", "08:30:00", [{"condition": "or", "conditions": [FREE, VAC_HOME]}]),
+             off("t3", "09:00:00", [WORK]), off("t4", "11:00:00", [FREE])]
+    (p,) = props(I.analyze(autos, ENV))
+    f = p["flow"]
+    assert f["mode"] == "simple", p
+    d = date(2027, 3, 1)  # Montag
+    ev = [(F.hm(m), x["action"]) for m, _i, x in F.day_events("x", f, d, F.Sun(400, 1100), F.Ctx(daytype="mf", prev_daytype="so", day=d), F.Ctx(daytype="so", day=d))]
+    assert ev == [("06:45", "on"), ("09:00", "off")]
+    # Vorabend bleibt Vorabend: 18:00 an, 00:30 aus
+    s = F.normalize_simple({"rows": {"mf": {"like": "own", "open": {"ref": "time", "time": "18:00"}, "close": {"ref": "time", "time": "00:30"}}}, "close_per_row": True}, "switch")
+    pts = F.simple_points(s, "switch")
+    assert any(x["action"] == "off" and x.get("prev") for x in pts)
+    # Erweitert → Einfach rechnet zurück
+    assert I.to_simple(F.simple_points(f["simple"], "switch"), "switch") is not None
+
+
+def test_0111_conditional_points_become_own_simple_plan():
+    """Schaltpunkte mit eigener Bedingung (Heißphase) → eigener einfacher Zeitplan mit „Zeitplan gilt nur, wenn …“."""
+    heat = [{"condition": "state", "entity_id": "input_select.jahreszeit", "state": ["Heißphase"]}]
+    autos = [time_auto("o", "07:00:00", [cover("open_cover", ["cover.kueche"])]), time_auto("c", "22:00:00", [cover("close_cover", ["cover.kueche"])]),
+             time_auto("h", "08:31:00", [cover("set_cover_position", ["cover.kueche"], position=5)], heat)]
+    ps = props(I.analyze(autos, ENV))
+    assert len(ps) == 2 and all(p["flow"]["mode"] == "simple" for p in ps)
+    hp = next(p for p in ps if p["flow"]["conds"]["items"])
+    main = next(p for p in ps if not p["flow"]["conds"]["items"])
+    assert hp["flow"]["name"].endswith("· Heißphase") and hp["sources"] == ["h"] and hp["pid"] != main["pid"]
+    # Rest ohne Ein-/Ausschalten bleibt zusammen (kein halber Zeitplan)
+    autos2 = [time_auto("on", "18:00:00", [{"action": "switch.turn_on", "target": {"entity_id": "switch.x"}}], [{"condition": "state", "entity_id": "input_select.urlaub", "state": "Urlaub unterwegs"}]),
+              time_auto("off", "23:00:00", [{"action": "switch.turn_off", "target": {"entity_id": "switch.x"}}])]
+    assert len(props(I.analyze(autos2, ENV))) == 1

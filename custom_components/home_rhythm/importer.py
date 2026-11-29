@@ -640,6 +640,7 @@ class Ev:
     src: str
     order: int  # Reihenfolge innerhalb der Automation (spätere Befehle gewinnen)
     alias: str = ""
+    guard: bool = False  # Absicherung („nochmal schließen“)
 
     def slot(self) -> str:
         return json.dumps([self.when, self.days, self.conds], sort_keys=True)
@@ -661,13 +662,26 @@ def _shift(when: dict, sec: float) -> dict:
     return {"ref": when["ref"], "offset": off}
 
 
-def time_events(a: Auto, env: Env, extra: list[tuple] | None = None) -> list[Ev]:
+def time_events(a: Auto, env: Env, extra: list[tuple] | None = None, notes: list[str] | None = None) -> list[Ev]:
     """Zeit-Automation → Schaltungen. Wartezeiten verschieben die folgenden Befehle (03:00 + 4 h 50 → 23:00)."""
     whens = []
     for t in a.triggers:
         whens += parse_time_trigger(t)
     days, conds = split_conds(parse_conds(a.conds, env), env)
     out: list[Ev] = []
+    guard_at = None
+    sets = [op for op in a.ops + (extra or []) if op[0] == "set"]
+    suns = [w for w in whens if w["ref"] != "time"]
+    times = [w for w in whens if w["ref"] == "time"]
+    if (len(suns) == 1 and len(times) == 1 and sets and all(op[2] in ("close", "off") for op in sets)
+            and not any(op[0] == "wait" for op in a.ops + (extra or []))):
+        # Gängiges Muster „nach Sonnenuntergang, spätestens 23:00“: in HA zwei Auslöser, die beide schließen.
+        # Gemeint ist „spätestens“ – übernommen als Sonnenzeit mit „spätestens“ plus Absicherung zur selben Uhrzeit.
+        guard_at = times[0]["time"]
+        whens = [{**suns[0], "latest": guard_at}]
+        if notes is not None:
+            notes.append(f"„{a.alias}“: „Sonnenzeit oder {guard_at}“ übernommen als „spätestens {guard_at}“ mit Absicherung um {guard_at}. "
+                         f"HA hätte im Sommer nach {guard_at} ein zweites Mal geschlossen – das entfällt.")
     for w in whens:
         cur, sec, order = w, 0.0, 0
         for op in a.ops + (extra or []):
@@ -681,7 +695,23 @@ def time_events(a: Auto, env: Env, extra: list[tuple] | None = None) -> list[Ev]
             when = _shift(cur, sec) if sec else cur
             order += 1
             out.append(Ev(op[1], when, days, conds, op[2], op[3], a.aid, order, a.alias))
+            if guard_at:
+                out.append(Ev(op[1], {"ref": "time", "time": guard_at}, days, conds, op[2], op[3], a.aid, order, a.alias, guard=True))
     return out
+
+
+def _cond_label(conds: dict) -> str:
+    """Kurzer Namenszusatz aus einer Bedingung: „Heißphase“, „Sommer/Winter“, „Urlaub unterwegs“."""
+    vals = []
+    for c in conds.get("items", []):
+        if c.get("key") in ("season", "vacation", "event"):
+            v = c["value"] if isinstance(c["value"], list) else [c["value"]]
+            vals.append(("nicht " if c.get("op") == "not" else "") + "/".join(v))
+        elif c.get("key") == "sun":
+            vals.append("hell" if c.get("value") == "up" else "dunkel")
+        elif c.get("key") == "workday":
+            vals.append("Arbeitstag" if c.get("value") == "yes" else "frei")
+    return ", ".join(vals) or "mit Bedingung"
 
 
 def _flow_name(ents: list[str], env: Env, kind: str, single_alias: str | None) -> str:
@@ -718,6 +748,8 @@ def _point(ev: Ev, kind: str) -> dict[str, Any]:
         p["action"] = "open"
     if kind == F.KIND_COVER and ev.action == "off":
         p["action"] = "close"
+    if ev.guard:
+        p.update(guard=True, only_needed=True, note="Absicherung")
     return p
 
 
@@ -830,6 +862,19 @@ def to_simple(points: list[dict], kind: str) -> dict | None:
                 if _events_for(norm, raw, prev, sun) != _events_for(cand, raw, prev, sun):
                     return None
     return simple
+
+
+def why_not_simple(points: list[dict], kind: str) -> str:
+    """Kurzer Grund für die Karte, warum „Einfach“ nicht genau passt."""
+    try:
+        norm = [F.normalize_point(p, kind) for p in points]
+    except ValueError as err:
+        return str(err)
+    if any(p["conds"]["items"] for p in norm):
+        return "Ein Schaltpunkt hat eine eigene Bedingung – das kann nur „Erweitert“."
+    if any(p["days"] in ("custom", "dates", "work", "free") for p in norm):
+        return "Ein Schaltpunkt gilt nur an einzelnen Wochentagen oder Daten – das kann nur „Erweitert“."
+    return "Mehr als eine Ein- oder Ausschaltzeit am selben Tag – das kann nur „Erweitert“ (Ausnahme: eine gemeinsame Absicherung beim Schließen)."
 
 
 # ---------------------------------------------------------------- Reaktionen bilden
@@ -979,6 +1024,7 @@ def analyze(raw_autos: list[dict[str, Any]], env: Env, existing: dict[str, dict[
             if setters:
                 chain_of[eid] = b
     helper_notes: dict[str, str] = {}
+    auto_notes: dict[str, list[str]] = {}  # Hinweise je Automation (z. B. „spätestens“)
     helper_srcs: dict[str, set[str]] = {}  # Hilfsschalter → Automationen, die ihn setzen
     events: list[Ev] = []
     for a in autos:
@@ -999,7 +1045,7 @@ def analyze(raw_autos: list[dict[str, Any]], env: Env, existing: dict[str, dict[
                     helper_srcs.setdefault(op[1], set()).add(a.aid)
                     b.consumed = True
                     b.called_by.append(a.aid)
-            evs = time_events(a, env, extra)
+            evs = time_events(a, env, extra, auto_notes.setdefault(a.aid, []))
         except Unsupported as err:
             a.reason = str(err)
             continue
@@ -1014,10 +1060,12 @@ def analyze(raw_autos: list[dict[str, Any]], env: Env, existing: dict[str, dict[
     # gleiche Minute, gleiches Gerät, gleiche Tage/Bedingung: der spätere Befehl gewinnt (Zwischenwert wird sofort überschrieben)
     by_slot: dict[tuple[str, str], Ev] = {}
     collapsed: dict[str, list[str]] = {}
+    collapsed_src: set[str] = set()
     for e in sorted(events, key=lambda x: (x.src, x.order)):
         k = (e.entity, e.slot())
         if k in by_slot and by_slot[k].key() != e.key():
             collapsed.setdefault(e.entity, []).append(f"{by_slot[k].action} {by_slot[k].value if by_slot[k].value is not None else ''}".strip())
+            collapsed_src.add(e.src)
         by_slot[k] = e
     events = list(by_slot.values())
     plain = {(e.entity, json.dumps(e.when, sort_keys=True), e.action, e.value) for e in events if e.days == {"days": "daily"} and not e.conds["items"]}
@@ -1034,36 +1082,54 @@ def analyze(raw_autos: list[dict[str, Any]], env: Env, existing: dict[str, dict[
     for (_kind, _keys), ents in groups.items():
         ents = sorted(ents)
         evs = {x.key(): x for x in sig[ents[0]]}
-        notes: list[str] = []
-        for ent in ents:
-            if ent in collapsed:
-                notes.append(f"{env.name(ent)}: Zwischenwert wird in HA sofort überschrieben – übernommen wird nur der letzte Befehl.")
-                break
-        srcs_here = {x.src for x in evs.values()}
-        notes += [helper_notes[h] for h in helper_notes if helper_srcs.get(h, set()) & srcs_here]
         evl = sorted(evs.values(), key=lambda x: (x.when.get("time", ""), x.order))
-        if _kind == "cover" and not any(x.action in ("close", "off") for x in evl):
-            notes.append("Wird in HA nie automatisch geschlossen – so übernommen.")
-        # Schaltet eine Automation dieses Gerät aus, während sie zur selben Zeit andere einschaltet?
+        never_closed = _kind == "cover" and not any(x.action in ("close", "off") for x in evl)
+
+        def plan_notes(part: list[Ev], first: bool) -> list[str]:
+            """Hinweise nur zu den Schaltungen dieses Vorschlags."""
+            notes: list[str] = []
+            srcs_here = {x.src for x in part}
+            if any(ent in collapsed for ent in ents) and any(x.src in collapsed_src for x in part):
+                notes.append(f"{env.name(ents[0])}: Zwischenwert wird in HA sofort überschrieben – übernommen wird nur der letzte Befehl.")
+            notes += [helper_notes[h] for h in helper_notes if helper_srcs.get(h, set()) & srcs_here]
+            if never_closed and first:
+                notes.append("Wird in HA nie automatisch geschlossen – so übernommen.")
+            for x in part:  # Schaltet eine Automation dieses Gerät aus, während sie zur selben Zeit andere einschaltet?
+                if x.action == "off" and any(y.src == x.src and y.slot() == x.slot() and y.action == "on" and y.entity != x.entity for y in events):
+                    notes.append(f"„{x.alias}“ schaltet {env.name(ents[0])} aus, während sie andere Geräte einschaltet – Versehen? So übernommen.")
+                    break
+            for x in part:
+                if x.days.get("days") == "custom" and x.when.get("ref") == "time" and F.parse_hm(x.when["time"]) < 5 * 60:  # 00:00–04:59 = Nacht
+                    wd = ", ".join(F.WEEKDAYS[i] for i in x.days["weekdays"])
+                    notes.append(f"„{x.alias}“: {x.when['time']} an {wd} liegt nach Mitternacht – in HA zählt der Kalendertag, also z. B. „Fr {x.when['time']}“ = Donnerstagnacht. So übernommen.")
+            for src in dict.fromkeys(x.src for x in part):
+                notes += [n for n in auto_notes.get(src, []) if n not in notes]
+            return notes
+        # Schaltpunkte mit eigener Bedingung (z. B. nur in der Heißphase) als eigener Zeitplan mit „Zeitplan gilt nur, wenn …“ –
+        # so bleiben beide einfach. Nur wenn der Rest für sich steht (ein- und ausschaltet) oder alles eine Bedingung hat.
+        parts: dict[str, list[Ev]] = {}
         for x in evl:
-            if x.action == "off" and any(y.src == x.src and y.slot() == x.slot() and y.action == "on" and y.entity != x.entity for y in events):
-                notes.append(f"„{x.alias}“ schaltet {env.name(ents[0])} aus, während sie andere Geräte einschaltet – Versehen? So übernommen.")
-                break
-        for x in evl:
-            if x.days.get("days") == "custom" and x.when.get("ref") == "time" and F.parse_hm(x.when["time"]) < 5 * 60:  # 00:00–04:59 = Nacht
-                wd = ", ".join(F.WEEKDAYS[i] for i in x.days["weekdays"])
-                notes.append(f"„{x.alias}“: {x.when['time']} an {wd} liegt nach Mitternacht – in HA zählt der Kalendertag, also z. B. „Fr {x.when['time']}“ = Donnerstagnacht. So übernommen.")
-        try:
-            prop = build_plan(ents, evl, env, notes)
-        except (Unsupported, ValueError) as err:
-            for x in evl:
-                srcs = [a for a in autos if a.aid == x.src]
-                for a in srcs:
-                    a.reason = a.reason or f"Zeitplan nicht abbildbar: {err}"
-            continue
-        prop["pid"] = pid_of(prop["sources"], ents)
-        prop["type"] = "plan"
-        proposals.append(prop)
+            parts.setdefault(json.dumps(x.conds, sort_keys=True), []).append(x)
+        empty = json.dumps({"op": "and", "items": []}, sort_keys=True)
+        main = parts.get(empty, [])
+        opening = ("open", "on", "position")
+        split = len(parts) > 1 and (not main or (any(x.action in opening for x in main) and any(x.action not in opening for x in main)))
+        groups_out = [(k, v) for k, v in parts.items()] if split else [("", evl)]
+        for i, (ckey, part) in enumerate(groups_out):
+            try:
+                prop = build_plan(ents, part, env, plan_notes(part, i == 0))
+            except (Unsupported, ValueError) as err:
+                for x in part:
+                    for a in [a for a in autos if a.aid == x.src]:
+                        a.reason = a.reason or f"Zeitplan nicht abbildbar: {err}"
+                continue
+            if ckey not in ("", empty):
+                prop["flow"] = F.normalize_flow({**prop["flow"], "name": f"{prop['flow']['name']} · {_cond_label(part[0].conds)}"[: F.MAX_NAME]})
+                prop["pid"] = pid_of(prop["sources"], ents + ["cond:" + ckey])
+            else:
+                prop["pid"] = pid_of(prop["sources"], ents)
+            prop["type"] = "plan"
+            proposals.append(prop)
     # 5. Reaktionen
     for a in autos:
         if a.reason or a.kind != "react" or not a.on or a.consumed:

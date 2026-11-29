@@ -30,7 +30,7 @@ def _controller(hass: HomeAssistant, connection, msg) -> Any:
 def async_register_websocket(hass: HomeAssistant) -> None:
     for handler in (ws_state, ws_room_save, ws_room_delete, ws_manual_clear, ws_preview, ws_hint_dismiss, ws_room_kind, ws_hint_reset, ws_today_set, ws_event_set, ws_season_auto_set, ws_levels_save,
                     ws_flow_save, ws_flow_delete, ws_flow_order, ws_flow_enabled, ws_flow_apply, ws_flow_skip, ws_flow_test,
-                    ws_flow_stop, ws_flow_switch, ws_flow_preview, ws_flow_sim, ws_timeline, ws_at, ws_day_states, ws_export, ws_import, ws_requirement_set, ws_flow_expand, ws_start_tab_set, ws_observe_export, ws_control_learn, ws_room_manual,
+                    ws_flow_stop, ws_flow_switch, ws_flow_preview, ws_flow_sim, ws_timeline, ws_at, ws_day_states, ws_export, ws_import, ws_requirement_set, ws_flow_expand, ws_flow_simplify, ws_start_tab_set, ws_observe_export, ws_control_learn, ws_room_manual,
                     ws_rooms, ws_subscribe, ws_radio_reset, ws_energy_save, ws_hai_scan, ws_hai_act, ws_hai_choose, ws_hai_automation):
         websocket_api.async_register_command(hass, handler)
 
@@ -415,6 +415,22 @@ def ws_flow_expand(hass: HomeAssistant, connection, msg) -> None:
 
 
 @websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/flow/simplify", vol.Required("kind"): str, vol.Required("points"): list})
+@callback
+def ws_flow_simplify(hass: HomeAssistant, connection, msg) -> None:
+    """0.11.1: Schaltpunkte → einfacher Zeitplan, aber nur wenn er an jedem Tag genau gleich schaltet. Ändert nichts."""
+    from . import flows as F, importer as I  # noqa: PLC0415
+
+    if msg["kind"] not in F.KINDS or len(msg["points"]) > F.MAX_POINTS:
+        connection.send_error(msg["id"], "invalid", "Unbekannte Art oder zu viele Schaltpunkte")
+        return
+    simple = I.to_simple(msg["points"], msg["kind"])
+    if simple is None:
+        connection.send_error(msg["id"], "not_simple", I.why_not_simple(msg["points"], msg["kind"]))
+        return
+    connection.send_result(msg["id"], {"simple": simple})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "home_rhythm/start_tab/set", vol.Required("tab"): vol.In(list(START_TABS))})
 @websocket_api.async_response
 async def ws_start_tab_set(hass: HomeAssistant, connection, msg) -> None:

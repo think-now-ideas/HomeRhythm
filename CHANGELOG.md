@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.11.1 – Einfacher Zeitplan als Standard
+- **Einfacher Zeitplan: Ausschalten am selben Vormittag.** Bisher galt jede Aus-/Schließzeit vor 12:00 als „nach Mitternacht“ (Vorabend). Wird in der Zeile vorher am selben Vormittag eingeschaltet (z. B. 06:45 an, 09:00 aus), gilt sie jetzt für denselben Tag. „18:00 an, 00:30 aus“ bleibt Vorabend.
+- **„Erweitert → Einfach“ rechnet um,** wenn die Schaltpunkte genau in den einfachen Modus passen – nichts muss neu eingegeben werden. Passt es nicht, steht der Grund in der Rückfrage.
+- **Import: einfacher Zeitplan, wo immer es geht.**
+  - „Sonnenzeit oder Uhrzeit“ zum Schließen (zwei Auslöser, z. B. „nach Sonnenuntergang, spätestens 23 Uhr“) wird „spätestens 23:00“ mit Absicherung um 23:00 (mit Hinweis).
+  - Schaltpunkte mit eigener Bedingung (z. B. nur in der Heißphase) werden ein eigener einfacher Zeitplan mit „Zeitplan gilt nur, wenn …“ („Rollläden OG · Heißphase“), wenn der Rest für sich ein- und ausschaltet.
+  - Hinweise stehen nur noch bei dem Vorschlag, zu dem sie gehören.
+- Schon angelegte oder umgestellte Vorschläge aus 0.11.0 werden über Typ, Geräte und Bedingung wiedererkannt.
+
 ## 0.11.0 – Aus Automationen übernehmen
 - **Neuer Assistent „Aus Automationen übernehmen“** (UI v2, nur Administratoren): liest die vorhandenen Home-Assistant-Automationen und schlägt HomeRhythm-Abläufe vor. Start über **Abläufe → „📥 Aus HA übernehmen · n offen“** oder **Einrichtung → Sichern & Aufräumen**.
 - **Nach Geräten statt nach Automationen:** Alle Schaltungen eines Geräts (Zeit, Tage, Bedingung, Aktion) bilden einen Vorschlag – aus „06:45 / 08:30 / 10:30 / abends“ für dieselben Rollläden wird ein Zeitplan, eine Sammel-Automation „alles um 23 Uhr aus“ verteilt sich auf die passenden Abläufe. Einfacher Zeitplan, wo er genau gleich schaltet, sonst „Erweitert“.

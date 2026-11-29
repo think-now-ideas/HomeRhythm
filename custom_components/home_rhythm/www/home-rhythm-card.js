@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.11.0";
+  const VERSION = "0.11.1";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -3377,15 +3377,17 @@
       const word = cover ? "schließen" : "ausschalten";
       if (!s.guard) return `<small class="hint">(nur Geräte, die noch nicht so stehen; nicht an Tagen, die später ${word})</small>`;
       const toM = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)), g = toM(s.guard);
-      const why = (cl) => {
+      // 0.11.1: vor 12:00 = nach Mitternacht – außer die Zeile schaltet am selben Vormittag vorher ein (wie after_midnight() in flows.py)
+      const night = (cl, op) => toM(cl.time) < 720 && !(op && op.ref === "time" && toM(op.time) < toM(cl.time));
+      const why = (cl, op) => {
         if (!cl || ["none", "normal"].includes(cl.ref)) return "";
-        if (cl.ref === "time") return toM(cl.time) < 720 ? `${cl.time} liegt nach Mitternacht` : toM(cl.time) > g ? `${cl.time} liegt danach` : "";
+        if (cl.ref === "time") return night(cl, op) ? `${cl.time} liegt nach Mitternacht` : toM(cl.time) > g ? `${cl.time} liegt danach` : "";
         if (!cl.latest) return "ohne „spätestens“ kann die Sonnenzeit später sein";
         return toM(cl.latest) > g ? `„spätestens ${cl.latest}“ liegt danach` : "";
       };
       let bad = [];
-      if (!s.close_per_row) { const w = why(s.close); if (w) bad = [w]; }
-      else bad = ["mf", "sa", "so", "hol", "vacwd", "vacwe"].filter((k) => s.rows[k].like === "own" && why(s.rows[k].close)).map((k) => `${rowNames[k] || k}: ${why(s.rows[k].close)}`);
+      if (!s.close_per_row) { const w = why(s.close, (s.rows.mf || {}).open); if (w) bad = [w]; }
+      else bad = ["mf", "sa", "so", "hol", "vacwd", "vacwe"].filter((k) => s.rows[k].like === "own" && why(s.rows[k].close, s.rows[k].open)).map((k) => `${rowNames[k] || k}: ${why(s.rows[k].close, s.rows[k].open)}`);
       return bad.length ? `<small class="hint no">gilt nicht${s.close_per_row ? " für" : ""} – ${esc(bad.join("; "))}</small>`
         : `<small class="hint">gilt an allen Tagen (nur Geräte, die noch nicht so stehen)</small>`;
     }
@@ -3406,7 +3408,7 @@
       return `<label class="inl" style="margin-bottom:8px"><input type="checkbox" data-a="fsc" data-f="close_per_row" ${s.close_per_row ? "checked" : ""}> ${closeWord} je Tagesart unterschiedlich</label>
         ${s.close_per_row ? "" : `<div class="srow sp"><div class="srh"><b>▼&nbsp;${closeWord}</b><small>alle Tage</small></div>${this._specHtml("close", s.close, "close", f.kind, true)}</div>`}
         ${rows}
-        <div class="hint" style="margin:4px 0 8px">Vorrang wie bei der Heizung: bestimmter Tag vor Feiertag vor Urlaub zu Hause vor Wochentag. Eine Uhrzeit zum ${closeWord} vor 12:00 (z. B. 00:30) gilt als „nach Mitternacht“ und gehört zum Vorabend.</div>
+        <div class="hint" style="margin:4px 0 8px">Vorrang wie bei der Heizung: bestimmter Tag vor Feiertag vor Urlaub zu Hause vor Wochentag. Eine Uhrzeit zum ${closeWord} vor 12:00 (z. B. 00:30) gilt als „nach Mitternacht“ und gehört zum Vorabend – außer am selben Vormittag wurde vorher eingeschaltet (z. B. 06:45 an, 09:00 aus).</div>
         <div class="srl guardl"><label class="chk"><input type="checkbox" data-a="fsc" data-f="guard_on" ${s.guard ? "checked" : ""}> Absicherung: um</label>
           <input class="inp tm" data-a="fsg" value="${esc(s.guard || "23:00")}" maxlength="5" ${s.guard ? "" : "disabled"} aria-label="Absicherung Uhrzeit"><span>nochmal ${cover ? "schließen" : "ausschalten"}</span>
           ${this._guardNoteHtml(s, cover, rowNames)}</div>
@@ -3831,8 +3833,14 @@
             this._fedit.backPts = JSON.stringify(f.points);
           } else {
             if (!this._canBackToSimple()) {
-              const msg = f.simple ? "Die Schaltpunkte wurden im erweiterten Modus geändert. Zurück zu „Einfach“ verwirft diese Änderungen. Fortfahren?"
-                : "Dieser Zeitplan wurde im erweiterten Modus angelegt. Im einfachen Modus mit neuen Zeiten beginnen? Die bisherigen Schaltpunkte werden ersetzt.";
+              // 0.11.1: erst versuchen, die Schaltpunkte genau in „Einfach“ umzurechnen – dann geht nichts verloren
+              let why = "";
+              try {
+                const res = await this._ws({ type: "home_rhythm/flow/simplify", kind: f.kind, points: f.points });
+                f.simple = res.simple; f.mode = "simple"; this._fedit.backPts = null; rerender(); return true;
+              } catch (err) { why = (err && err.message) || ""; }
+              const msg = (why ? `${why}\n\n` : "") + (f.simple ? "Zurück zu „Einfach“ verwirft die Änderungen an den Schaltpunkten. Fortfahren?"
+                : "Im einfachen Modus mit neuen Zeiten beginnen? Die bisherigen Schaltpunkte werden ersetzt.");
               if (!confirm(msg)) return true;
             }
             f.mode = "simple";

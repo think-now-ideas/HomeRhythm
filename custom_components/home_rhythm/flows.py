@@ -621,9 +621,16 @@ def _spec_point(spec: dict[str, Any], action: str) -> dict[str, Any]:
     return p
 
 
-def after_midnight(spec: dict[str, Any]) -> bool:
-    """Schließzeit vor 12:00 (z. B. 00:30) gehört zum Vorabend."""
-    return spec["ref"] == "time" and parse_hm(spec["time"]) < 12 * 60
+def after_midnight(spec: dict[str, Any], open_spec: dict[str, Any] | None = None) -> bool:
+    """Schließzeit vor 12:00 (z. B. 00:30) gehört zum Vorabend.
+
+    0.11.1: außer es wurde am selben Vormittag vorher eingeschaltet (06:45 an, 09:00 aus) – dann ist es derselbe Tag.
+    """
+    if spec["ref"] != "time" or parse_hm(spec["time"]) >= 12 * 60:
+        return False
+    if open_spec and open_spec.get("ref") == "time" and parse_hm(open_spec["time"]) < parse_hm(spec["time"]):
+        return False
+    return True
 
 
 def close_after_guard(simple: dict[str, Any], row: str) -> bool:
@@ -633,7 +640,7 @@ def close_after_guard(simple: dict[str, Any], row: str) -> bool:
         return False
     guard = parse_hm(simple["guard"])
     if cl["ref"] == "time":
-        return after_midnight(cl) or parse_hm(cl["time"]) > guard
+        return after_midnight(cl, simple["rows"][row]["open"]) or parse_hm(cl["time"]) > guard
     latest = cl.get("latest")
     return latest is None or parse_hm(latest) > guard  # Sonne ohne „spätestens“ kann im Sommer später sein
 
@@ -666,10 +673,18 @@ def simple_points(simple: dict[str, Any], kind: str) -> list[dict[str, Any]]:
             points.append(p)
         if simple["close_per_row"] and r["close"]["ref"] != "none":
             cl = r["close"]
-            points.append({**_spec_point(cl, act_close), "days": "type", "types": types, "prev": after_midnight(cl), "except": exc_close, **flags})
+            points.append({**_spec_point(cl, act_close), "days": "type", "types": types, "prev": after_midnight(cl, r["open"]), "except": exc_close, **flags})
     if not simple["close_per_row"] and simple["close"]["ref"] != "none":
         cl = simple["close"]
-        points.append({**_spec_point(cl, act_close), "days": "daily", "prev": after_midnight(cl), "except": exc_close, **flags})
+        # gemeinsame Schließzeit: „nach Mitternacht“ hängt von der Einschaltzeit der jeweiligen Zeile ab
+        buckets: dict[bool, list[str]] = {}
+        for row, types in groups.items():
+            buckets.setdefault(after_midnight(cl, simple["rows"][row]["open"]), []).extend(types)
+        for prev, types in buckets.items():
+            if len(buckets) == 1:
+                points.append({**_spec_point(cl, act_close), "days": "daily", "prev": prev, "except": exc_close, **flags})
+            else:
+                points.append({**_spec_point(cl, act_close), "days": "type", "types": [t for t in DAY_TYPES if t in types], "prev": prev, "except": exc_close, **flags})
     for d in special:
         op, cl = d["open"], d["close"]
         note = d["name"] or md_text(d["date"])
@@ -682,7 +697,7 @@ def simple_points(simple: dict[str, Any], kind: str) -> list[dict[str, Any]]:
                 p["brightness"] = op["brightness"]
             points.append(p)
         if cl["ref"] not in (SPECIAL_NORMAL, "none"):
-            points.append({**_spec_point(cl, act_close), "days": "dates", "dates": [d["date"]], "prev": after_midnight(cl), "note": note, **flags})
+            points.append({**_spec_point(cl, act_close), "days": "dates", "dates": [d["date"]], "prev": after_midnight(cl, op if op["ref"] == "time" else None), "note": note, **flags})
     if simple["guard"]:
         # Die Absicherung darf eine spätere Schließzeit nicht vorwegnehmen (z. B. 23:00 vor „00:30“).
         safe = [t for row, types in groups.items() for t in types if not close_after_guard(simple, row)]

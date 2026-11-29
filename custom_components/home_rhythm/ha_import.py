@@ -149,6 +149,22 @@ class ImportManager:
                 a["notes"] = a["notes"] + [f"Zusammengelegt mit „{b['flow']['name']}“ – beide Auslöser."]
         return list(props.values())
 
+    def _remap(self, plist: list[dict[str, Any]]) -> None:
+        """Angelegte/umgestellte Vorschläge behalten, wenn sich ihre ID geändert hat (z. B. nach einem Update der Analyse):
+        gleicher Typ, gleiche Geräte, gleiche Bedingung → derselbe Vorschlag."""
+        known = {p["pid"] for p in plist}
+        free = [p for p in plist if p["pid"] not in self.items]
+        for pid in [x for x, it in self.items.items() if x not in known and it.get("st") in ("ruht", "live") and it.get("orig")]:
+            it = self.items[pid]
+            o = it["orig"]
+            match = next((p for p in free if p["flow"]["type"] == o.get("type") and I._flow_entities(p["flow"]) == I._flow_entities(o)  # noqa: SLF001
+                          and p["flow"].get("conds") == o.get("conds")), None)
+            if match is None:
+                match = next((p for p in free if p["flow"]["type"] == o.get("type") and I._flow_entities(p["flow"]) == I._flow_entities(o)), None)  # noqa: SLF001
+            if match is not None:
+                self.items[match["pid"]] = self.items.pop(pid)
+                free.remove(match)
+
     @staticmethod
     def _mkey(m: dict[str, Any]) -> str:
         return "|".join(m["pids"]) + ("|" + m["aid"] if m.get("aid") else "")
@@ -187,6 +203,7 @@ class ImportManager:
         props = []
         users: dict[str, list[str]] = {}
         plist = self._proposals(res)
+        self._remap(plist)
         for p in plist:
             for a in p["sources"] + p["extra"]:
                 users.setdefault(a, []).append(p["pid"])
@@ -244,6 +261,7 @@ class ImportManager:
         try:
             res = self.analysis()
             plist = self._proposals(res)
+            self._remap(plist)
             autos = res["autos"]
             open_n = sum(1 for p in plist if self._state_of(p, autos) in ("neu", "have"))
         except Exception as err:  # noqa: BLE001 – die Karte soll auch ohne Import laufen
@@ -298,7 +316,9 @@ class ImportManager:
         if not PID_RE.match(pid or ""):
             raise ValueError("Unbekannter Vorschlag")
         res = self.analysis()
-        plist = {p["pid"]: p for p in self._proposals(res)}
+        plist_l = self._proposals(res)
+        self._remap(plist_l)
+        plist = {p["pid"]: p for p in plist_l}
         p = plist.get(pid)
         it = self.items.get(pid)
         runner = self.ctrl.runner
