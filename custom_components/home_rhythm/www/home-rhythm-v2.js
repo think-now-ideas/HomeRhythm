@@ -109,6 +109,7 @@ const CSS = `
   .v2 .vinp.n{width:90px;text-align:right}.v2 .verdict{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--v2soft);font-size:13.5px}
   .v2 pre.code{background:var(--v2soft);border-radius:8px;padding:8px 10px;font-size:12.5px;overflow:auto}
   .v2 .rlist .tag{font-size:10px;padding:0 6px;flex:none}.v2 .rlist button{overflow:hidden}.v2 .rlist button .rn{white-space:normal}
+  .v2.rc2 .tile{cursor:pointer;border:0;padding:0;box-shadow:none;background:none}.v2 .rc2ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.v2 .rc2ctl b{min-width:52px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
   .v2.narrow .rgrid{grid-template-columns:1fr}.v2.narrow .rlist{display:none}.v2.narrow .pdt{grid-template-columns:78px minmax(0,1fr)}
 `;
 
@@ -1097,6 +1098,40 @@ const M = {
       <div class="v2box"><h3>Aufräumen</h3>${tidy || `<div class="none">nichts aufzuräumen</div>`}${hid}</div>
       <div class="v2box"><h3>HomeRhythm ${esc((this._v2Shared || {}).VERSION || "")}</h3><div class="vhint">Läuft komplett lokal in Home Assistant – keine Cloud, keine Daten nach außen.</div>
         <div class="btnrow" style="margin-top:8px"><button class="vbtn" data-a="nav" data-v="/config/integrations/integration/home_rhythm">Integration in HA</button></div></div></div>`;
+  },
+
+  // ---------------------------------------------------------------- Raumkarten und Knöpfe im Dashboard (0.10.0)
+  /** Raumkarte in UI v2: Kachel wie im Haus (Symbol = Bedien-Fenster, Fläche = navigation_path oder Bedien-Fenster), darunter −/+ und Schnellwahl. */
+  _v2RoomCardHtml() {
+    const id = this._rid, room = this._room(id), c = this._config;
+    if (!room) return this._knopf ? `<div class="kmiss">kein Home-Rhythm-Raum</div>` : `<div class="empty">Raum „${esc(id)}“ nicht gefunden – Karte bearbeiten und Raum wählen.</div>`;
+    if (this._knopf) return this._v2KnopfHtml(room);
+    const layout = ["compact", "tablet"].includes(c.layout) ? c.layout : "standard";
+    const ds = layout === "compact" ? null : this._v2Day(isoDate(new Date(this._data.now)));
+    let tile = this._v2Tile(room, ds).replace(`data-a="v2room" data-v="${esc(room.id)}"`, `data-a="knav" data-v="${esc(room.id)}"`);
+    if (c.title) tile = tile.replace(`<b>${esc(room.name)}</b>`, `<b>${esc(c.title)}</b>`);
+    if (layout === "compact") tile = tile.replace(/<div class="mini">[\s\S]*?<\/div>/, "");
+    const noHeat = !(room.climates || []).length, can = !noHeat && room.enabled;
+    const r = room.result || {}, pend = this._rcPend && this._rcPend.room === id ? this._rcPend.temp : null;
+    const soll = r.hvac_mode === "off" && pend == null ? "aus" : `${num(pend != null ? pend : r.temperature)} °`;
+    const ctl = can ? `<div class="rc2ctl"><button class="vbtn" data-a="rcstep" data-v="-1" aria-label="kälter">−</button><b>${soll}</b><button class="vbtn" data-a="rcstep" data-v="1" aria-label="wärmer">+</button>
+        <span class="sp"></span>${layout === "compact" ? "" : this._rcQuick().map((k) => `<button class="vbtn ${this._rcAsk === k ? "on" : ""}" data-a="rcq" data-v="${k}">${esc(this._rcQuickName(k))}</button>`).join("")}</div>
+      ${this._rcAsk ? this._rcAskHtml() : ""}` : "";
+    return `<style>${CSS}</style><div class="v2 rc2 ${layout}">${tile}${ctl}</div>`;
+  },
+  /** Knopf in UI v2: gleiche Form wie bisher (HomeCockpit), aber ein Wort-Etikett statt Zeichen und „bis … → Stufe“. */
+  _v2KnopfHtml(room) {
+    const c = this._config, id = room.id, st = this._knopfState(room), v = this._v2V(room) || {}, tag = this._v2RoomTag(room);
+    const noHeat = !(room.climates || []).length, name = c.name || c.title || room.name;
+    const line = !room.enabled ? `${num(v.ist)} ° · pausiert` : noHeat ? `${num(v.ist)} °`
+      : `${num(v.ist)} ° → ${v.off ? "aus" : `${num(v.temp)} °`}${room.manual ? ` · ✋ bis ${hm(room.manual.until)}` : v.until ? ` · bis ${hm(v.until)}${v.nextName ? ` → ${v.nextName}` : ""}` : ""}`;
+    const icon = c.icon ? `<ha-icon icon="${esc(c.icon)}"></ha-icon>` : `<span class="kemo">${v.ico || st.ico}</span>`;
+    const icoEl = noHeat ? `<span class="kico" style="--kc:${st.col}" title="${esc(st.title)}">${icon}</span>`
+      : `<button class="kico" style="--kc:${st.col}" data-a="ctl" data-v="${esc(id)}" title="${esc(st.title)} – Raum bedienen" aria-label="${esc(name)}: ${esc(st.title)} – bedienen">${icon}</button>`;
+    const flag = tag ? `<span class="k2tag ${tag[0]}" title="${esc(tag[2] || tag[1])}">${esc(tag[1])}</span>` : "";
+    return `<style>.k2tag{font-size:11px;border-radius:9px;padding:0 6px;margin-left:6px;white-space:nowrap;background:#fdebd3;color:#a15c00}.k2tag.r{background:#fde2e1;color:#b3261e}.k2tag.g{background:#eceef1;color:#555}.k2tag.h{background:#efe5fa;color:#6a3fa0}</style>
+      <div class="kn k-${st.key}" data-a="knav" role="button" tabindex="0" aria-label="${esc(name)}${c.navigation_path ? " – öffnen" : " – bedienen"}">
+      ${icoEl}<div class="ktx"><div class="kname"><span class="kn1">${esc(name)}</span>${flag}</div><div class="kline">${esc(line)}</div></div></div>`;
   },
 
   // ---------------------------------------------------------------- Klicks

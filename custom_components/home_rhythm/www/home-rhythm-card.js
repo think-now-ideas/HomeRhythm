@@ -1115,7 +1115,8 @@
     // ------------------------------------------------------------ 0.10.0: UI v1 / UI v2
     /** Gewählte Ansicht: je Gerät/Browser gemerkt, sonst Karten-Option `ui:`, sonst UI v2. Raumkarten bleiben vorerst v1. */
     _uiVersion() {
-      if (this._roomMode) return "v1";
+      // 0.10.0: Raumkarten/Knöpfe: Karten-Option `ui:` hat Vorrang (z. B. HomeCockpit), sonst wie die große Karte auf diesem Gerät
+      if (this._roomMode && (this._config.ui === "v1" || this._config.ui === "v2")) return this._config.ui;
       const p = this._pref("ui", null);
       if (p === "v1" || p === "v2") return p;
       const c = this._config && this._config.ui;
@@ -1146,6 +1147,11 @@
       if (this._roomMode) {
         // `area:` ohne passenden Raum: kleine, unauffällige Zeile statt Fehlerkasten
         if (!this._config.room && !this._rid) { main.innerHTML = `<div class="kmiss">kein Home-Rhythm-Raum</div>`; return; }
+        // 0.10.0: UI v2 – bis die Datei geladen ist (oder wenn sie fehlt) die bisherige Raumkarte
+        if (this._uiVersion() === "v2" && !this._v2Failed) {
+          if (HomeRhythmCard.prototype._v2RoomCardHtml) { main.innerHTML = this._v2RoomCardHtml(); return; }
+          this._loadV2();
+        }
         main.innerHTML = this._knopf ? this._knopfHtml() : this._roomCardHtml();
         return;
       }
