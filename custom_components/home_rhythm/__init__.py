@@ -84,6 +84,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await controller.async_load()
     controller.runner = FlowRunner(hass, controller)
     controller.runner.load(controller.stored_flows)
+    from .ha_import import ImportManager  # noqa: PLC0415 – 0.11.0
+    controller.ha_import = ImportManager(hass, controller)
+    controller.ha_import.load(controller.stored_import)
     hass.data[DOMAIN]["controller"] = controller
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await controller.async_start()
@@ -111,7 +114,19 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     from . import native  # noqa: PLC0415
     from .const import STORAGE_KEY, STORAGE_VERSION  # noqa: PLC0415
 
-    await Store(hass, STORAGE_VERSION, STORAGE_KEY).async_remove()
+    store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+    # 0.11.0: Automationen, die der Import ausgeschaltet hat, wieder einschalten – sonst schaltet nach dem Entfernen niemand mehr
+    try:
+        from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
+
+        data = await store.async_load() or {}
+        reg = er.async_get(hass)
+        for aid in (data.get("ha_import") or {}).get("turned_off") or {}:
+            if eid := reg.async_get_entity_id("automation", "automation", str(aid)):
+                await hass.services.async_call("automation", "turn_on", {"entity_id": eid}, blocking=True)
+    except Exception as err:  # noqa: BLE001 – Entfernen soll nicht scheitern
+        _LOGGER.warning("HomeRhythm: übernommene Automationen nicht wieder eingeschaltet: %s", err)
+    await store.async_remove()
     try:
         await native.async_sync(hass, {})
     except Exception as err:  # noqa: BLE001 – Entfernen soll nicht scheitern

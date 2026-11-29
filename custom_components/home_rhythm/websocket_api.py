@@ -31,7 +31,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     for handler in (ws_state, ws_room_save, ws_room_delete, ws_manual_clear, ws_preview, ws_hint_dismiss, ws_room_kind, ws_hint_reset, ws_today_set, ws_event_set, ws_season_auto_set, ws_levels_save,
                     ws_flow_save, ws_flow_delete, ws_flow_order, ws_flow_enabled, ws_flow_apply, ws_flow_skip, ws_flow_test,
                     ws_flow_stop, ws_flow_switch, ws_flow_preview, ws_flow_sim, ws_timeline, ws_at, ws_day_states, ws_export, ws_import, ws_requirement_set, ws_flow_expand, ws_start_tab_set, ws_observe_export, ws_control_learn, ws_room_manual,
-                    ws_rooms, ws_subscribe, ws_radio_reset, ws_energy_save):
+                    ws_rooms, ws_subscribe, ws_radio_reset, ws_energy_save, ws_hai_scan, ws_hai_act, ws_hai_choose, ws_hai_automation):
         websocket_api.async_register_command(hass, handler)
 
 
@@ -550,3 +550,66 @@ async def ws_energy_save(hass: HomeAssistant, connection, msg) -> None:
     hass.config_entries.async_update_entry(entry, options={**entry.options, **_clean(valid, ENERGY_ENTITY_KEYS)})
     hass.config_entries.async_schedule_reload(entry.entry_id)
     connection.send_result(msg["id"], {})
+
+
+# ---------------------------------------------------------------- 0.11.0: Aus Automationen übernehmen (nur Administratoren)
+# Liest die Konfiguration aller HA-Automationen und schaltet auf Wunsch einzelne aus/an – deshalb durchgehend require_admin.
+# Eingaben: Vorschlags-ID (p + 12 Hex), feste Aktionen, Auswahl-Index; alles Weitere prüft ha_import.ImportManager.
+HAI_ACTS = ("create", "adopt", "switch", "back", "remove", "later", "no", "new", "ok_seen")
+
+
+def _hai(hass: HomeAssistant, connection, msg) -> Any:
+    ctrl = _controller(hass, connection, msg)
+    if ctrl is not None and ctrl.ha_import is None:
+        connection.send_error(msg["id"], "not_loaded", "Import nicht verfügbar")
+        return None
+    return ctrl.ha_import if ctrl else None
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/ha_import/scan", vol.Optional("refresh", default=False): bool})
+@callback
+def ws_hai_scan(hass: HomeAssistant, connection, msg) -> None:
+    if not (m := _hai(hass, connection, msg)):
+        return
+    try:
+        connection.send_result(msg["id"], m.result(refresh=msg["refresh"]))
+    except (ValueError, KeyError, TypeError) as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/ha_import/act", vol.Required("pid"): vol.All(str, vol.Length(max=20)), vol.Required("do"): vol.In(HAI_ACTS)})
+@websocket_api.async_response
+async def ws_hai_act(hass: HomeAssistant, connection, msg) -> None:
+    if not (m := _hai(hass, connection, msg)):
+        return
+    try:
+        connection.send_result(msg["id"], await m.async_act(msg["pid"], msg["do"]))
+    except (ValueError, KeyError, TypeError) as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/ha_import/choose", vol.Required("key"): vol.All(str, vol.Length(max=200)),
+                                  vol.Required("choice"): vol.All(int, vol.Range(min=0, max=5))})
+@websocket_api.async_response
+async def ws_hai_choose(hass: HomeAssistant, connection, msg) -> None:
+    if not (m := _hai(hass, connection, msg)):
+        return
+    try:
+        connection.send_result(msg["id"], await m.async_choose(msg["key"], msg["choice"]))
+    except (ValueError, KeyError, TypeError) as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/ha_import/automation", vol.Required("aid"): vol.All(str, vol.Length(max=100)), vol.Required("on"): bool})
+@websocket_api.async_response
+async def ws_hai_automation(hass: HomeAssistant, connection, msg) -> None:
+    if not (m := _hai(hass, connection, msg)):
+        return
+    try:
+        connection.send_result(msg["id"], await m.async_automation(msg["aid"], msg["on"]))
+    except (ValueError, KeyError, TypeError) as err:
+        connection.send_error(msg["id"], "invalid", str(err))

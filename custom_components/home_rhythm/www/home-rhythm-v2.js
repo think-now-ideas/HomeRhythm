@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.10.2";
+export const V2_VERSION = "0.11.0";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -48,6 +48,45 @@ const CSS = `
   .v2 .rv{display:grid;grid-template-columns:40px minmax(0,1.2fr) 58px 46px minmax(180px,1.5fr) 150px;gap:8px;align-items:center;border-top:1px solid var(--v2line);padding:8px 10px;cursor:pointer;min-height:48px}
   .v2 .rv:first-child{border-top:0}.v2 .rv .v{font-size:18px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.v2 .rv .v.s{font-size:14px;color:var(--v2sub)}
   .v2 .rv .w{display:flex;gap:6px;align-items:center;min-width:0}.v2 .rv .mini{height:16px}.v2 .rv .mini i{bottom:0}
+  /* 0.11.0: Zeilen richten sich nach der Breite der Liste (HA-Menü und „Heute“ offen) – der Name hat Vorrang */
+  .v2{container:v2c/inline-size}.v2 .rows{container-type:inline-size}
+  .v2 .rv{grid-template-columns:40px minmax(110px,1.2fr) 58px 46px minmax(180px,1.5fr) 150px}
+  .v2 .rv .nm{min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+  .v2 .rv .nm b{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .v2 .rv.fl .w{grid-column:span 3}
+  @container (max-width:820px){
+    .v2 .rv{grid-template-columns:40px minmax(0,1fr) 58px 46px;row-gap:4px}
+    .v2 .rv .w,.v2 .rv .mini{grid-column:2/-1}
+    .v2 .rv.fl{grid-template-columns:40px minmax(0,1fr) auto}
+    .v2 .rv.fl .nm{grid-column:2;grid-row:1}.v2 .rv.fl .fsw0{grid-column:3;grid-row:1}
+    .v2 .rv.fl .w{grid-column:2/-1;grid-row:2}.v2 .rv.fl .mini{grid-column:2/-1;grid-row:3}.v2 .rv.fl .mini0{display:none}
+  }
+  @container v2c (max-width:1100px){.v2 .hgrid{grid-template-columns:minmax(0,1fr) 260px}}
+  /* 0.11.0: Aus Automationen übernehmen */
+  .v2 .himp{border-style:dashed;border-color:#faaf40;background:rgba(250,175,64,.1)}.v2 .himpbox{border:2px dashed #faaf40}
+  .v2 .tag.hat{background:transparent;border:1px solid var(--v2line);color:var(--v2sub);font-weight:500}.v2 .tag.v2b{background:#e3eefc;color:#1976d2}
+  .v2 .next h3.hh{display:flex;align-items:center;gap:8px}.v2 .next h3.hh .chip2{min-height:26px;padding:1px 8px}
+  .v2 .hprog{border:1px solid var(--v2line);border-radius:12px;padding:9px 12px;margin-bottom:10px;display:grid;gap:6px}
+  .v2 .haibar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--v2soft)}.v2 .haibar i{display:block}
+  .v2 .hleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--v2sub)}.v2 .hleg b{color:var(--primary-text-color)}.v2 .hleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+  .v2 .hmsg{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-radius:10px;padding:8px 12px;margin-bottom:6px;font-size:14px}.v2 .hmsg.ok{background:#e3f3e6}.v2 .hmsg.bad{background:var(--v2errbg)}
+  .v2 .hmsg .d{flex:1;min-width:180px}.v2 .hmsg small{display:block;color:var(--v2sub)}
+  .v2 .hgrid2{grid-template-columns:270px minmax(0,1fr)}.v2 .hlist button{flex-wrap:wrap}.v2 .hlist .rn small{display:block;color:var(--v2sub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v2 .hlist .rn{white-space:normal}
+  .v2 .hfold{border:0;background:none;font:inherit;color:var(--v2sub);font-size:12px;font-weight:600;padding:10px 8px 2px;text-align:left;cursor:pointer;min-height:36px}
+  .v2 .hlane{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:12.5px;color:var(--v2sub);margin-bottom:10px}
+  .v2 .hlane i{font-style:normal;border:1px solid var(--v2line);border-radius:12px;padding:2px 9px}.v2 .hlane i.on{border-color:var(--primary-color);color:var(--primary-text-color);font-weight:600;background:rgba(3,169,244,.12)}.v2 .hlane i.ok{background:#e3f3e6;color:#2e7d32;border-color:#b9dcbf}
+  .v2 .hcol{display:grid;gap:10px}
+  .v2 .hq{background:var(--v2orgbg);border-radius:10px;padding:8px 12px;display:grid;gap:4px;font-size:14px}.v2 .hq.g{background:var(--v2soft)}.v2 .hq.b{background:#e3eefc}
+  .v2 .haw{display:grid;gap:4px}.v2 .haw > div{display:flex;gap:8px;align-items:baseline;font-size:13.5px}
+  .v2 .hst{font-size:12px;border-radius:6px;padding:1px 7px;white-space:nowrap;flex:none}.v2 .hst.on{background:var(--v2soft);color:var(--v2sub)}.v2 .hst.off{background:#e3f3e6;color:#2e7d32}.v2 .hst.wait{background:var(--v2orgbg);color:var(--v2org)}.v2 .hst.stay{background:var(--v2errbg);color:var(--v2err)}
+  .v2 .haitx{border:1px solid var(--v2line);border-radius:10px;padding:4px 10px;font-size:13.5px}.v2 .haitx div{padding:4px 0;border-top:1px solid var(--v2line)}.v2 .haitx div:first-child{border-top:0}
+  .v2 .hwk{border:1px solid var(--v2line);border-radius:10px;overflow:hidden}.v2 .hwk div{display:grid;grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 22px;gap:8px;padding:5px 10px;border-top:1px solid var(--v2line);font-size:13px}
+  .v2 .hwk div:first-child{border-top:0;background:var(--v2soft);font-size:12px;color:var(--v2sub);font-weight:600}.v2 .hwk .diff{background:var(--v2errbg)}.v2 .hwk.r div{grid-template-columns:110px minmax(0,1fr) 22px}
+  .v2 .hfoot{position:sticky;bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card-background-color,#fff);border:1px solid var(--v2line);border-radius:12px;padding:8px 10px;margin-top:12px;z-index:2}
+  .v2 .hconf{display:grid;gap:6px;width:100%}.v2 .hconf > div{display:flex;gap:8px;align-items:baseline;font-size:13.5px;flex-wrap:wrap}
+  .v2 .hmg{border:1px solid var(--v2line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;margin-bottom:10px}.v2 .hmg h4{margin:0;font-size:14.5px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .v2 .err{color:var(--v2err)}
+  .v2.narrow .hgrid2{grid-template-columns:1fr}.v2.narrow .rlist.hlist{display:grid;position:static}.v2.narrow .hwk div{grid-template-columns:52px minmax(0,1fr) minmax(0,1fr) 18px}
   .v2 .next{border:1px solid var(--v2line);border-radius:12px;padding:10px 12px}.v2 .next h3{margin:0 0 6px;font-size:14px}
   .v2 .nx{display:grid;grid-template-columns:48px 1fr;gap:6px;padding:6px 0;border-top:1px solid var(--v2line);font-size:14px}.v2 .nx:first-of-type{border-top:0}.v2 .nx small{display:block;color:var(--v2sub)}
   .v2 .soon{border:1px dashed var(--v2line);border-radius:12px;padding:24px 16px;text-align:center;color:var(--v2sub)}
@@ -62,7 +101,7 @@ const CSS = `
   .v2 .nx[role=button]{cursor:pointer}.v2 .tnow2{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--v2err);margin:4px 0}.v2 .tnow2 i{flex:1;height:2px;background:var(--v2err)}.v2 .tnow2.sel{color:#1976d2}.v2 .tnow2.sel i{background:#1976d2}
   .v2 .next h3{padding-right:36px}
   .v2.narrow .house{grid-template-columns:auto minmax(0,1fr)}.v2.narrow .hbtns{grid-column:1/-1;justify-content:flex-start}.v2.narrow .facts{grid-column:1/-1}
-  .v2.narrow .rv{grid-template-columns:36px minmax(0,1fr) 54px 40px}.v2.narrow .rv .w,.v2.narrow .rv .mini{grid-column:2/-1}
+  .v2.narrow .rv{grid-template-columns:36px minmax(0,1fr) 54px 40px}.v2.narrow .rv .w,.v2.narrow .rv .mini{grid-column:2/-1}.v2.narrow .rv.fl{grid-template-columns:36px minmax(0,1fr) auto}
   .v2.narrow .vtabs{margin-left:0;width:100%}
   .v2 .rgrid{display:grid;grid-template-columns:210px minmax(0,1fr);gap:14px;align-items:start}
   .v2 .rlist{border:1px solid var(--v2line);border-radius:12px;padding:6px;display:grid;gap:2px;position:sticky;top:8px}
@@ -214,6 +253,10 @@ const M = {
     if (oldOff.length) out.tidy.push({ c: "g", t: "offline", n: `${oldOff.length} Gerät${oldOff.length > 1 ? "e" : ""} seit über 7 Tagen weg`, d: oldOff.map((x) => x.name).join(" · "), a: ["v2setup", "devs"] });
     const yest = isoDate(new Date(Date.parse(d.now) - 864e5));
     for (const it of (d.flows && d.flows.items) || []) { const l = (it.log || [])[0]; if (l && l.kind === "bad" && l.at.slice(0, 10) >= yest) out.act.push({ c: "r", t: "Fehler", n: it.name, d: l.text, a: ["v2flow", it.id] }); }
+    for (const m of (d.ha_import && d.ha_import.msgs) || []) {  // 0.11.0: nach dem Umschalten aus HA
+      if (m.kind === "bad") out.act.push({ c: "r", t: "Umstellung", n: m.name, d: `seit dem Umschalten nicht wie geplant: ${m.text}`, a: ["v2imp", m.pid] });
+      else out.look.push({ c: "ok", t: "Umstellung", n: m.name, d: `${m.text} – alte HA-Automation ist aus`, a: ["v2imp", m.pid] });
+    }
     const req = d.requirements && d.requirements.missing;
     if (req && req.length) out.tidy.push({ c: "g", t: "Einrichtung", n: "Voraussetzungen fehlen", d: req.map((k) => ({ season: "Jahreszeit", vacation: "Urlaub", workday: "Feiertage (Workday)" })[k] || k).join(", "), a: ["v2setup", "modes"] });
     return out;
@@ -352,7 +395,7 @@ const M = {
   _v2Row(r, ds) {
     const v = this._v2V(r) || { lvl: "aus", lvlName: "…" }, tag = this._v2RoomTag(r);
     return `<div class="rv" role="button" tabindex="0" data-a="v2room" data-v="${esc(r.id)}"><button class="cico" data-a="ctl" data-v="${esc(r.id)}" title="Bedienen" aria-label="${esc(r.name)} bedienen">${v.ico || "…"}</button>
-      <span><b>${esc(r.name)}</b>${tag ? ` <span class="tag ${tag[0]}" title="${esc(tag[2])}">${esc(tag[1])}</span>` : ""}</span>
+      <span class="nm"><b title="${esc(r.name)}">${esc(r.name)}</b>${tag ? `<span class="tag ${tag[0]}" title="${esc(tag[2])}">${esc(tag[1])}</span>` : ""}</span>
       <span class="v">${num(v.ist)} °</span><span class="v s">${v.off ? "aus" : `${num(v.temp)} °`}</span>
       <span class="w">${this._v2Lvl(r, v)}${this._v2Why(r, true, v)}</span>${this._v2Mini(r, ds)}</div>`;
   },
@@ -374,7 +417,8 @@ const M = {
     if (!tl) { this._loadTimeline(key); body = `<div class="none">Lade …</div>`; }
     else if (tl.error) body = `<div class="none">${esc(tl.error)}</div>`;
     else {
-      const f = this._pref("v2TF", "all"), showDone = this._pref("v2Done", true), events = tl.events || [];
+      const haOn = this._pref("v2HA", true), haAll = tl.today ? this._v2HaToday() : [];  // 0.11.0: HA-Schaltungen (noch nicht übernommen)
+      const f = this._pref("v2TF", "all"), showDone = this._pref("v2Done", true), events = (tl.events || []).concat(haOn ? haAll : []).sort((a, b) => a.minute - b.minute);
       const cats = Object.keys(CATNAME).filter((c) => events.some((e) => e.cat === c));
       const list = events.filter((e) => f === "all" || e.cat === f);
       const isDone = (e) => tl.today && e.minute <= tl.now && !e.running;
@@ -384,7 +428,7 @@ const M = {
         const dn = isDone(e), room = e.cat === "heat" ? d.rooms.find((r) => r.name === e.title) : null;
         const tgt = e.flow ? `data-a="v2flow" data-v="${esc(e.flow)}"` : room ? `data-a="v2room" data-v="${esc(room.id)}"` : "";
         return `<div class="nx ${dn ? "done" : ""} ${e.running ? "run" : ""}" ${tgt} ${tgt ? 'role="button" tabindex="0"' : ""}><b>${esc(minHm(e.minute))}</b>
-          <span><i class="cdot" style="background:${CATCOL[e.cat] || "#999"}"></i>${esc(e.icon || "")} ${esc(e.title)}<small>${esc(e.text)}${e.skip && !dn ? " · wird übersprungen" : ""}</small></span>
+          <span><i class="cdot" style="background:${CATCOL[e.cat] || "#999"}"></i>${esc(e.icon || "")} ${esc(e.title)}${e.ha ? ` <span class="tag hat">aus HA</span>` : ""}<small>${esc(e.ha ? e.text.replace(/^aus HA · /, "") : e.text)}${e.skip && !dn ? " · wird übersprungen" : ""}</small></span>
           <em>${e.kind === "bad" ? `<span class="bad" title="Fehler">✗</span>` : dn ? `<span class="ok" title="erledigt">✓</span>` : e.running ? "▶" : ""}</em></div>`;
       };
       const nowLine = tl.today ? `<div class="tnow2"><span>${esc(minHm(tl.now))}</span><i></i><b>jetzt</b></div>` : "";
@@ -392,7 +436,7 @@ const M = {
       let restHtml = "", selDone = !selLine;
       for (const e of rest) { if (!selDone && e.minute > sel) { restHtml += selLine; selDone = true; } restHtml += row(e); }
       if (!selDone) restHtml += selLine;
-      body = `<div class="tfil2">${[["all", "Alle"], ...cats.map((c) => [c, CATNAME[c].replace(" & Steckdosen", "")])].map(([k, n]) => `<button class="chip2 ${f === k ? "on" : ""}" data-a="v2tf" data-v="${k}">${k !== "all" ? `<i class="cdot" style="background:${CATCOL[k]}"></i>` : ""}${esc(n)}</button>`).join("")}</div>
+      body = `<div class="tfil2">${[["all", "Alle"], ...cats.map((c) => [c, CATNAME[c].replace(" & Steckdosen", "")])].map(([k, n]) => `<button class="chip2 ${f === k ? "on" : ""}" data-a="v2tf" data-v="${k}">${k !== "all" ? `<i class="cdot" style="background:${CATCOL[k]}"></i>` : ""}${esc(n)}</button>`).join("")}${haAll.length ? `<button class="chip2 ${haOn ? "on" : ""}" data-a="v2haf" title="Schaltungen, die noch Home Assistant macht, ein-/ausblenden">🏠 HA</button>` : ""}</div>
         ${done.length ? `<button class="linkb" data-a="v2done" aria-expanded="${showDone}">${showDone ? `▾ ${done.length} erledigt – ausblenden` : `▸ ${done.length} heute schon erledigt`}</button>` : ""}
         ${showDone ? done.map(row).join("") : ""}${nowLine}${restHtml || `<div class="none">${tl.today ? "heute nichts mehr geplant" : "nichts geplant"}</div>`}`;
     }
@@ -977,7 +1021,7 @@ const M = {
     return null;
   },
   _v2FWhy(it) {
-    if (!it.enabled) return "ausgeschaltet";
+    if (!it.enabled) return ((this._data.ha_import || {}).ruht || []).includes(it.id) ? "aus HA übernommen – ruht, Home Assistant schaltet noch" : "ausgeschaltet";
     if (it.wait) return it.wait;
     if (it.type === "react") return (it.trigger_texts || []).join(" · ") || "Reaktion";
     return it.next ? `als Nächstes ${hm(it.next.at)} ${it.next.text}` : "kein Schaltpunkt in Sicht";
@@ -1009,16 +1053,17 @@ const M = {
   },
   _v2FRow(it) {
     const tag = this._v2FTag(it);
-    return `<div class="rv" role="button" tabindex="0" data-a="v2flow" data-v="${esc(it.id)}" style="${it.enabled ? "" : "opacity:.6"}"><button class="cico" data-a="v2fctl" data-v="${esc(it.id)}" title="Von Hand schalten" aria-label="${esc(it.name)} von Hand schalten">${esc(it.icon || "⏱")}</button>
-      <span><b>${esc(it.name)}</b>${tag ? ` <span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}${this._v2FOlap(it)}</span><span class="w" style="grid-column:span 3"><span class="why">${esc(this._v2FWhy(it))}</span></span>
-      ${it.type === "plan" ? this._v2FMini(it) : `<span></span>`}<span>${this._v2FSwitch(it)}</span></div>`;
+    return `<div class="rv fl" role="button" tabindex="0" data-a="v2flow" data-v="${esc(it.id)}" style="${it.enabled ? "" : "opacity:.6"}"><button class="cico" data-a="v2fctl" data-v="${esc(it.id)}" title="Von Hand schalten" aria-label="${esc(it.name)} von Hand schalten">${esc(it.icon || "⏱")}</button>
+      <span class="nm"><b title="${esc(it.name)}">${esc(it.name)}</b>${tag ? `<span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}${this._v2FOlap(it)}</span><span class="w"><span class="why">${esc(this._v2FWhy(it))}</span></span>
+      ${it.type === "plan" ? this._v2FMini(it) : `<span class="mini0"></span>`}<span class="fsw0">${this._v2FSwitch(it)}</span></div>`;
   },
   _v2Flows(narrow) {
     const st = this._v2State(), F = this._data.flows;
     if (!F) return `<div class="soon">Abläufe werden geladen …</div>`;
+    if (st.imp && this._admin) return this._v2Imp(narrow);
     if (st.flow && (st.flow === "__new" ? this._fedit && this._fedit.v2 : F.items.some((x) => x.id === st.flow))) return this._v2Flow(narrow);
     st.flow = null;
-    const hideIdle = this._pref("v2FHide", false), shown = (x) => !hideIdle || (x.enabled && !x.wait);
+    const hideIdle = this._pref("v2FHide", false), shown = (x) => !hideIdle || (x.enabled && !x.wait), hai = this._data.ha_import;
     const items = F.items, plans = items.filter((x) => x.type === "plan" && shown(x)), reacts = items.filter((x) => x.type === "react" && shown(x));
     const lay = `<span class="vseg"><button data-a="v2lay" data-v="tiles" class="${st.lay === "tiles" ? "on" : ""}">▦ Kacheln</button><button data-a="v2lay" data-v="rows" class="${st.lay === "rows" ? "on" : ""}">☰ Zeilen</button></span>`;
     const list = (arr) => arr.length ? (st.lay === "tiles" ? `<div class="tiles">${arr.map((x) => this._v2FTile(x)).join("")}</div>` : `<div class="rows">${arr.map((x) => this._v2FRow(x)).join("")}</div>`) : `<div class="none">keine</div>`;
@@ -1031,9 +1076,16 @@ const M = {
       const log = past ? (x.log || []).find((l) => Math.abs(Date.parse(l.at) - at) < 20 * 60e3) : null;
       return { m: k.m, x, k, past, ok: log ? log.kind !== "bad" : null };
     })).sort((a, b) => a.m - b.m);
-    const side = this._v2Side("flows", "Heute", `<div class="next"><h3>Heute</h3>${today.map((t) => `<div class="nx" style="${t.past ? "opacity:.55" : ""}"><b>${esc(minHm(t.m))}</b><span>${esc(t.x.icon || "")} ${esc(t.x.name)}<small>${esc(this._v2ActIco(t.k.a))} ${esc((this._data.flows.meta.action_names || {})[t.k.a] || t.k.a)}${t.k.sun ? " · nach Sonne" : ""}${t.past ? (t.ok === false ? " · ✗" : t.ok ? " · ✓" : "") : ""}</small></span></div>`).join("") || `<div class="none">heute keine Schaltpunkte</div>`}</div>`);
+    // 0.11.0: was Home Assistant heute noch selbst schaltet (nicht übernommene Automationen), mit Etikett und ausblendbar
+    const haAll = this._v2HaToday(), haOn = this._pref("v2HA", true);
+    const rowsT = today.map((t) => ({ m: t.m, html: `<div class="nx" style="${t.past ? "opacity:.55" : ""}"><b>${esc(minHm(t.m))}</b><span>${esc(t.x.icon || "")} ${esc(t.x.name)}<small>${esc(this._v2ActIco(t.k.a))} ${esc((this._data.flows.meta.action_names || {})[t.k.a] || t.k.a)}${t.k.sun ? " · nach Sonne" : ""}${t.past ? (t.ok === false ? " · ✗" : t.ok ? " · ✓" : "") : ""}</small></span></div>` }))
+      .concat(haOn ? haAll.map((x) => ({ m: x.minute, html: `<div class="nx ha" style="${x.minute <= nowM ? "opacity:.55" : ""}"><b>${esc(minHm(x.minute))}</b><span>${esc(x.title)} <span class="tag hat">🏠 aus HA</span><small>${esc(x.text.replace(/^aus HA · /, ""))}</small></span></div>` })) : [])
+      .sort((a, b) => a.m - b.m);
+    const haChip = haAll.length ? `<button class="chip2 ${haOn ? "on" : ""}" data-a="v2haf" title="Schaltungen, die noch Home Assistant macht, ein-/ausblenden">🏠 HA</button>` : "";
+    const side = this._v2Side("flows", "Heute", `<div class="next"><h3 class="hh">Heute ${haChip}</h3>${rowsT.map((r) => r.html).join("") || `<div class="none">heute keine Schaltpunkte</div>`}
+      ${haAll.length && !haOn ? `<div class="vhint">${haAll.length} Schaltung${haAll.length === 1 ? "" : "en"} aus HA ausgeblendet</div>` : haAll.length ? `<div class="vhint">🏠 = schaltet noch Home Assistant</div>` : ""}</div>`);
     return `<div class="hgrid ${this._v2SideOpen("flows") ? "" : "col"}"><div>
-      <div class="hfil">${this._admin ? `<button class="vbtn ${st.forder ? "on" : ""}" data-a="v2forder">↕ Reihenfolge</button><button class="vbtn" data-a="fnew">+ Ablauf</button>` : ""}<label class="fsw" style="margin:0 8px"><input type="checkbox" data-a="v2fhide" ${hideIdle ? "checked" : ""}> ruhende ausblenden</label><span class="sp"></span>${lay}</div>${order}
+      <div class="hfil">${this._admin ? `<button class="vbtn ${st.forder ? "on" : ""}" data-a="v2forder">↕ Reihenfolge</button><button class="vbtn" data-a="fnew">+ Ablauf</button>${hai && hai.open ? `<button class="vbtn himp" data-a="v2imp" data-v="">📥 Aus HA übernehmen · ${Number(hai.open) || 0} offen</button>` : ""}` : ""}<label class="fsw" style="margin:0 8px"><input type="checkbox" data-a="v2fhide" ${hideIdle ? "checked" : ""}> ruhende ausblenden</label><span class="sp"></span>${lay}</div>${order}
       <div class="floor"><b>Zeitpläne</b> ${plans.length} · ${plans.filter((x) => x.enabled && !x.wait).length} gelten gerade</div>${list(plans)}
       <div class="floor"><b>Reaktionen</b> ${reacts.length}</div>${list(reacts)}
       <p class="vhint">Symbol antippen = von Hand schalten. Von Hand geschaltet gilt bis zum nächsten Schaltpunkt.</p></div>${narrow ? "" : side}</div>`;
@@ -1284,6 +1336,8 @@ const M = {
     return `<div class="v2set"><div class="v2box"><h3>Sichern</h3><div class="vhint">Räume, Stufen und Abläufe als Datei. Protokolle, Hand-Änderungen und Benutzernamen sind nicht enthalten. HomeRhythm ist auch im HA-Backup enthalten.</div>
         ${this._importMsg ? `<div class="vhint"><b>${esc(this._importMsg)}</b></div>` : ""}
         <div class="btnrow" style="margin-top:8px"><button class="vbtn" data-a="export">Export (JSON)</button><label class="vbtn">Import …<input type="file" accept=".json,application/json" data-a="import" hidden></label></div></div>
+      <div class="v2box himpbox"><h3>📥 Aus Automationen übernehmen</h3><div class="vhint">Liest deine Home-Assistant-Automationen (ändert nichts) und schlägt Abläufe vor. Du stellst einzeln um – alte Automationen werden ausgeschaltet, nie gelöscht.</div>
+        ${d.ha_import ? `<div class="vhint" style="margin-top:6px">offen: <b>${Number(d.ha_import.open) || 0}</b></div>` : ""}<div class="btnrow" style="margin-top:8px"><button class="vbtn pri" data-a="v2imp" data-v="">Öffnen ›</button></div></div>
       <div class="v2box"><h3>Aufräumen</h3>${tidy || `<div class="none">nichts aufzuräumen</div>`}${hid}</div>
       <div class="v2box"><h3>HomeRhythm ${esc((this._v2Shared || {}).VERSION || "")}</h3><div class="vhint">Läuft komplett lokal in Home Assistant – keine Cloud, keine Daten nach außen.</div>
         <div class="btnrow" style="margin-top:8px"><button class="vbtn" data-a="nav" data-v="/config/integrations/integration/home_rhythm">Integration in HA</button></div></div></div>`;
@@ -1323,6 +1377,134 @@ const M = {
       ${icoEl}<div class="ktx"><div class="kname"><span class="kn1">${esc(name)}</span>${flag}</div><div class="kline">${esc(line)}</div></div></div>`;
   },
 
+  // ---------------------------------------------------------------- 0.11.0: Aus Automationen übernehmen
+  // Nur Administratoren (die Befehle verlangen es ohnehin). Alle Texte aus HA (Namen, Gründe) laufen durch esc().
+  _v2Hai() { const st = this._v2State(); return (st.hai = st.hai || { data: null, sel: null, busy: false, err: "", confirm: null, later: false }); },
+  async _v2HaiLoad(refresh) {
+    const h = this._v2Hai();
+    h.busy = true; this._render();
+    try { h.data = await this._ws({ type: "home_rhythm/ha_import/scan", refresh: !!refresh }); h.err = ""; }
+    catch (err) { h.err = (err && err.message) || "Lesen fehlgeschlagen"; }
+    h.busy = false; this._render();
+  },
+  async _v2HaiCall(msg) {
+    const h = this._v2Hai();
+    h.busy = true; h.confirm = null; this._render();
+    try { h.data = await this._ws(msg); h.err = ""; await this._fetch(); }
+    catch (err) { h.err = (err && err.message) || "Fehlgeschlagen"; }
+    h.busy = false; this._render();
+  },
+  _v2HaiOpen(pid) {
+    const st = this._v2State(), h = this._v2Hai();
+    if (!this._v2FLeave()) return;
+    st.tab = "flows"; st.flow = null; st.imp = true; st.mel = false;
+    if (pid) h.sel = pid;
+    if (!h.data && !h.busy) this._v2HaiLoad(true); else this._render();
+  },
+  _v2HaiTag(p, short) {
+    const T = short ? { neu: ["g", "neu"], have: ["v2b", "gibt es"], ruht: ["g", "ruht"], live: ["ok", "✓ live"], later: ["g", "später"], no: ["g", "HA"] }
+      : { neu: ["g", "neu"], have: ["v2b", "gibt es schon"], ruht: ["g", "angelegt · ruht"], live: ["ok", "✓ live"], later: ["g", "später"], no: ["g", "bleibt in HA"] };
+    const [c, t] = T[p.st] || ["g", p.st];
+    const bad = (this._v2Hai().data.msgs || []).some((m) => m.pid === p.pid && m.kind === "bad");
+    return `<span class="tag ${c}">${esc(t)}${bad ? " · ✗" : ""}</span>`;
+  },
+  _v2HaiCounts(d) {
+    const c = (s) => d.proposals.filter((p) => s.includes(p.st)).length;
+    return { n: d.proposals.length, live: c(["live"]), ruht: c(["ruht"]), later: c(["later", "no"]), open: c(["neu", "have"]) };
+  },
+  _v2Imp(narrow) {
+    const st = this._v2State(), h = this._v2Hai(), d = h.data;
+    const head = `<div class="rhead"><button class="vbtn" data-a="v2impclose">‹ Abläufe</button><h2>Aus Automationen übernehmen</h2>${h.busy ? `<span class="vhint">…</span>` : ""}</div>`;
+    if (!d) return head + `<div class="none">${h.err ? esc(h.err) : "Lese Automationen …"}</div>`;
+    const c = this._v2HaiCounts(d), w = (x) => `${(x / Math.max(1, c.n)) * 100}%`;
+    const prog = `<div class="hprog"><div class="frow"><b>${c.n} Vorschläge aus ${d.total} Automationen</b><span class="sp"></span><span class="vhint">${d.read_at ? `zuletzt gelesen ${esc(hm(d.read_at))}` : ""}${d.changed ? ` · ${d.changed} neu/geändert` : ""} · <button class="linkb" data-a="v2hairead">neu lesen</button></span></div>
+      <div class="haibar"><i style="width:${w(c.live)};background:#2e7d32"></i><i style="width:${w(c.ruht)};background:#9fd4ef"></i><i style="width:${w(c.later)};background:#c9ccd1"></i></div>
+      <div class="hleg"><span><i style="background:#2e7d32"></i>live <b>${c.live}</b></span><span><i style="background:#9fd4ef"></i>angelegt <b>${c.ruht}</b></span><span><i style="background:#c9ccd1"></i>später / bleibt in HA <b>${c.later}</b></span><span>offen <b>${c.open}</b></span><span>in HA noch an <b>${d.on_count}</b> von ${d.total}</span></div>
+      <div class="vhint">Nimm dir einen Vorschlag nach dem anderen vor – alles, was du nicht anfasst, läuft unverändert in Home Assistant weiter.</div></div>`;
+    const msgs = (d.msgs || []).map((m) => `<div class="hmsg ${m.kind}"><span>${m.kind === "bad" ? "✗" : "✓"}</span><span class="d"><b>${esc(m.name)}: ${m.kind === "bad" ? "nicht wie geplant" : esc(m.text)}</b>${m.kind === "bad" ? `<small>${esc(m.text)}</small>` : ""}</span>
+      <button class="vbtn" data-a="v2haisel" data-v="${esc(m.pid)}">ansehen</button>${m.kind === "bad" ? `<button class="vbtn" data-a="v2haiact" data-v="${esc(m.pid)}" data-d="back">Zurück zu HA</button>` : `<button class="vbtn" data-a="v2haiact" data-v="${esc(m.pid)}" data-d="ok_seen">ok</button>`}</div>`).join("");
+    const err = h.err ? `<div class="hmsg bad"><span>!</span><span class="d"><b>${esc(h.err)}</b></span></div>` : "";
+    if (!h.sel && !narrow) h.sel = (d.proposals.find((p) => ["neu", "have"].includes(p.st)) || d.proposals[0] || {}).pid || "keep";
+    const list = this._v2HaiList(d), body = this._v2HaiDetail(d);
+    if (narrow) return head + prog + err + msgs + (h.sel ? body : `<nav class="rlist hlist" aria-label="Vorschläge">${list}</nav>`);
+    return head + prog + err + msgs + `<div class="rgrid hgrid2"><nav class="rlist hlist" aria-label="Vorschläge">${list}</nav><div>${body}</div></div>`;
+  },
+  _v2HaiList(d) {
+    const h = this._v2Hai();
+    const btn = (p) => `<button class="${h.sel === p.pid ? "on" : ""}" data-a="v2haisel" data-v="${esc(p.pid)}"><span class="ic">${esc(p.icon || "⏱")}</span><span class="rn">${esc(p.name)}<small>${p.olds.length} Automation${p.olds.length === 1 ? "" : "en"}</small></span>${this._v2HaiTag(p, true)}</button>`;
+    const by = (s) => d.proposals.filter((p) => s.includes(p.st));
+    const sec = (t, l) => l.length ? `<div class="fl">${t} (${l.length})</div>${l.map(btn).join("")}` : "";
+    const hid = by(["later", "no"]);
+    const mOpen = d.merge.filter((m) => m.options.length > 1 && m.choice == null).length;
+    const x = (k, ic, t, sub, tag) => `<button class="${h.sel === k ? "on" : ""}" data-a="v2haisel" data-v="${k}"><span class="ic">${ic}</span><span class="rn">${t}<small>${sub}</small></span>${tag}</button>`;
+    return sec("OFFEN", by(["neu", "have"])) + sec("ANGELEGT · RUHT", by(["ruht"])) + sec("LIVE IN HOMERHYTHM", by(["live"]))
+      + (hid.length ? `<button class="hfold" data-a="v2hailater" aria-expanded="${h.later}">${h.later ? "▾" : "▸"} SPÄTER / BLEIBT IN HA (${hid.length})</button>${h.later ? hid.map(btn).join("") : ""}` : "")
+      + `<div class="fl">PRÜFEN</div>`
+      + (d.merge.length ? x("merge", "🔗", "Zusammenlegen?", `${d.merge.length} Hinweise`, `<span class="tag ${mOpen ? "o" : "ok"}">${mOpen ? `${mOpen} offen` : "✓"}</span>`) : "")
+      + (d.heat.length ? x("heat", "🔥", "Abschalten empfohlen", "steuert die Heizung", `<span class="tag ${d.heat.some((a) => a.on) ? "r" : "ok"}">${d.heat.some((a) => a.on) ? "prüfen" : "aus"}</span>`) : "")
+      + x("keep", "🏠", "Bleiben in HA", "kann HomeRhythm nicht", `<span class="tag g">${d.keep.length}</span>`)
+      + x("dead", "⏸", "In HA schon aus", "werden nicht vorgeschlagen", `<span class="tag g">${d.dead.length}</span>`);
+  },
+  _v2HaiDetail(d) {
+    const h = this._v2Hai(), narrow = this.clientWidth && this.clientWidth < 620;
+    const back = narrow ? `<button class="vbtn" data-a="v2haisel" data-v="">‹ Liste</button>` : "";
+    const simple = (title, rows) => `<div class="rhead">${back}<h2>${title}</h2></div>${rows}`;
+    if (h.sel === "keep") return simple("Bleiben in Home Assistant", `<div class="vhint" style="margin-bottom:6px">Fasst der Assistent nicht an.</div>${d.keep.map((k) => `<div class="mrow" style="cursor:default"><span class="d"><b>${esc(k.alias)}</b><small>${esc(k.reason)}</small></span></div>`).join("") || `<div class="none">keine</div>`}`);
+    if (h.sel === "dead") return simple("In HA schon aus", `<div class="vhint" style="margin-bottom:6px">Ausgeschaltete Automationen werden nicht vorgeschlagen. Schaltest du eine in HA wieder ein, erscheint sie nach „neu lesen“.</div>${d.dead.map((k) => `<div class="mrow" style="cursor:default"><span class="d"><b>${esc(k.alias)}</b></span></div>`).join("") || `<div class="none">keine</div>`}`);
+    if (h.sel === "heat") return simple("🔥 Abschalten empfohlen", `<div class="hq"><b>Warum?</b><span>HomeRhythm steuert die Heizung selbst. Läuft eine dieser Automationen noch, stellt sie Thermostate selbst – das funkt dazwischen.</span></div>
+      ${d.heat.map((a) => `<div class="mrow" style="cursor:default"><span class="d"><b>${esc(a.alias)}</b><small>${esc(a.reason)}</small></span>${a.on ? `<button class="vbtn pri" data-a="v2haiauto" data-v="${esc(a.aid)}" data-d="0">Abschalten</button>` : `<span class="tag ok">aus</span><button class="vbtn" data-a="v2haiauto" data-v="${esc(a.aid)}" data-d="1">wieder einschalten</button>`}</div>`).join("")}
+      <div class="vhint">Ausschalten, nicht löschen – die Automation bleibt in HA erhalten.</div>`);
+    if (h.sel === "merge") return simple("🔗 Zusammenlegen?", `<div class="vhint" style="margin-bottom:8px">Gefunden über gleiche Geräte, Auslöser und Zeiten. Nichts wird ohne dich zusammengelegt.</div>
+      ${d.merge.map((m) => `<div class="hmg"><h4><span class="tag ${{ same: "r", join: "v2b", sim: "g" }[m.k]}">${{ same: "gleich", join: "zusammen", sim: "ähnlich" }[m.k]}</span>${esc(m.title)}</h4><span class="vhint">${esc(m.text)}</span>
+        ${m.options.length ? `<div class="frow">${m.options.map((o, j) => `<button class="chip2 ${m.choice === j ? "on" : ""}" data-a="v2haichoose" data-v="${esc(m.key)}" data-d="${j}">${esc(o)}</button>`).join("")}</div>` : ""}
+        ${m.pids.filter((x) => d.proposals.some((p) => p.pid === x)).map((x) => `<button class="linkb" data-a="v2haisel" data-v="${esc(x)}">zum Vorschlag „${esc((d.proposals.find((p) => p.pid === x) || {}).name || "")}“ ›</button>`).join(" ")}</div>`).join("")}`);
+    const p = d.proposals.find((x) => x.pid === h.sel);
+    if (!p) return `<div class="none">Vorschlag wählen</div>`;
+    const lane = (() => { const idx = { ruht: 1, live: 2 }[p.st] || 0; return `<div class="hlane">${["Vorschlag", "angelegt", "live"].map((t, i) => `<i class="${i === idx ? "on" : i < idx ? "ok" : ""}">${t}</i>`).join("→")}</div>`; })();
+    const msg = (d.msgs || []).find((m) => m.pid === p.pid);
+    const stat = p.st === "live" ? (msg && msg.kind === "bad" ? `<div class="hmsg bad"><span>✗</span><span class="d"><b>Nicht wie geplant</b><small>${esc(msg.text)}</small></span></div>`
+        : `<div class="hmsg ok"><span>✓</span><span class="d"><b>Live – HomeRhythm schaltet${p.since ? ` · seit ${esc(when(p.since, this._data.now))}` : ""}</b><small>Zurück zu HA geht jederzeit.</small></span></div>`)
+      : p.st === "ruht" ? `<div class="hq g"><b>Angelegt – schaltet noch nicht</b><span class="vhint">Home Assistant macht weiter wie bisher. Prüfe den Vergleich und schalte um, wenn er passt.</span></div>`
+      : p.st === "have" ? `<div class="hq b"><b>Gibt es schon in HomeRhythm – kein neuer Ablauf nötig</b><span class="vhint">Ein vorhandener Ablauf schaltet dieselben Geräte. Unterschiede zeigt der Vergleich; „Nur alte abschalten“ übernimmt ihn.</span></div>` : "";
+    const notes = (p.notes || []).map((n) => `<div class="hq"><b>Hinweis</b><span>${esc(n)}</span></div>`).join("");
+    const olds = `<div><div class="vhint" style="margin-bottom:4px">Alte HA-Automationen</div><div class="haw">${p.olds.map((o) => {
+      const waiting = o.others.filter((x) => x.st !== "live"), stay = waiting.filter((x) => ["no", "later"].includes(x.st));
+      const cls = !o.on ? "off" : stay.length && p.st === "live" ? "stay" : waiting.length && p.st === "live" ? "wait" : "on";
+      const lab = { off: "aus", stay: "bleibt an", wait: "wartet", on: "an" }[cls];
+      return `<div><span class="hst ${cls}">${lab}</span><span>${esc(o.alias)}${o.others.length ? ` <small class="vhint">· schaltet auch: ${o.others.map((x) => esc(x.name) + (["no", "later"].includes(x.st) ? " (bleibt in HA)" : "")).join(", ")}</small>` : ""}
+        ${stay.length && p.st === "live" ? `<br><small class="err">Bleibt an, solange ${stay.map((x) => esc(x.name)).join(", ")} in HA bleibt – schaltet hier doppelt (schadet nicht).</small> ${stay.map((x) => `<button class="linkb" data-a="v2haiact" data-v="${esc(x.pid)}" data-d="new">${esc(x.name)} doch übernehmen ›</button>`).join("")}` : ""}</span></div>`; }).join("")}</div></div>`;
+    const texts = `<div><div class="vhint" style="margin-bottom:4px">So wird es in HomeRhythm${p.type === "plan" ? ` · ${p.mode === "simple" ? "einfacher Zeitplan" : "Zeitplan „Erweitert“"}` : " · Reaktion"}</div><div class="haitx">${p.texts.map((t) => `<div>${esc(t)}</div>`).join("")}</div></div>`;
+    let cmp = "";
+    if (p.cmp && p.cmp.week) {
+      const nd = p.cmp.week.filter((x) => !x.same).length;
+      cmp = `<div><div class="vhint" style="margin-bottom:4px">Nächste 7 Tage: HA ↔ HomeRhythm · <b style="color:#2e7d32">${7 - nd} gleich</b>${nd ? ` · <b class="err">${nd} anders</b>` : ""}</div><div class="hwk"><div><span>Tag</span><span>HA bisher</span><span>HomeRhythm</span><span></span></div>
+        ${p.cmp.week.map((x) => `<div class="${x.same ? "" : "diff"}"><span>${esc(new Date(x.date + "T12:00").toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }))}</span><span>${esc(x.ha.join(" · ") || "–")}</span><span>${esc(x.hr.join(" · ") || "–")}</span><span>${x.same ? "✓" : "≠"}</span></div>`).join("")}</div>
+        ${nd ? `<div class="vhint">Anders als HA – weil du den Ablauf geändert hast, oder ein Unterschied beim Übernehmen. Im Ablauf prüfen.</div>` : ""}</div>`;
+    } else if (p.cmp && p.cmp.react) {
+      cmp = `<div><div class="vhint" style="margin-bottom:4px">Vergleich HA ↔ HomeRhythm <small>(Reaktionen lassen sich nicht vorausrechnen – verglichen wird der Aufbau)</small></div><div class="hwk r">${p.cmp.react.map((x) => `<div class="${x.same ? "" : "diff"}"><span>${esc(x.what)}</span><span>${x.same ? "wie übernommen" : "geändert"}</span><span>${x.same ? "✓" : "≠"}</span></div>`).join("")}</div></div>`;
+    }
+    const edit = p.flow_id && ["ruht", "live"].includes(p.st) ? `<button class="vbtn" data-a="v2flow" data-v="${esc(p.flow_id)}">Im Ablauf bearbeiten ›</button>` : "";
+    const act = (doit, label, pri) => `<button class="vbtn ${pri ? "pri" : ""}" data-a="v2haiact" data-v="${esc(p.pid)}" data-d="${doit}" ${h.busy ? "disabled" : ""}>${label}</button>`;
+    let foot;
+    if (h.confirm === p.pid) {
+      const after = (o) => o.others.filter((x) => x.st !== "live");
+      foot = `<div class="hconf"><b>${esc(p.name)} umschalten</b>${p.olds.map((o) => `<div><span class="hst ${after(o).length ? "wait" : "off"}">${after(o).length ? "bleibt an" : "wird aus"}</span><span>${esc(o.alias)}${after(o).length ? `<small class="vhint"> – schaltet auch ${after(o).map((x) => esc(x.name)).join(", ")}; geht aus, wenn das auch live ist</small>` : ""}</span></div>`).join("")}
+        <div class="vhint">HomeRhythm-Ablauf geht an. Alte Automationen werden <b>ausgeschaltet, nicht gelöscht</b>. Nach 2 Tagen ohne Fehler kommt eine Meldung, bei einem Fehler sofort.</div>
+        <div class="frow"><span class="sp"></span><button class="vbtn" data-a="v2haiconf" data-v="">Abbrechen</button>${act(p.st === "have" ? "adopt" : "switch", "Umschalten", true)}</div></div>`;
+    } else if (p.st === "neu") foot = act("create", "Anlegen (ruht)", true) + act("later", "Später") + act("no", "Bleibt in HA") + `<span class="sp"></span><span class="vhint">ändert in HA noch nichts</span>`;
+    else if (p.st === "have") foot = `<button class="vbtn pri" data-a="v2haiconf" data-v="${esc(p.pid)}">Nur alte abschalten …</button>` + (p.have ? `<button class="vbtn" data-a="v2flow" data-v="${esc(p.have)}">Vorhandenen Ablauf ansehen ›</button>` : "") + act("later", "Später");
+    else if (p.st === "ruht") foot = `<button class="vbtn pri" data-a="v2haiconf" data-v="${esc(p.pid)}">Umschalten …</button>${edit}` + act("remove", "Wieder entfernen");
+    else if (p.st === "live") foot = act("back", "Zurück zu HA") + edit + (msg && msg.kind === "ok" ? act("ok_seen", "Meldung ok") : "") + `<span class="sp"></span><button class="vbtn" data-a="v2hainext">Nächster offener ›</button>`;
+    else foot = act("new", "wieder vorschlagen");
+    return `<div class="rhead">${back}<h2>${esc(p.icon || "")} ${esc(p.name)}</h2>${this._v2HaiTag(p)}</div>${lane}
+      <div class="hcol">${stat}${notes}${olds}${texts}${cmp}</div><div class="hfoot">${foot}</div>`;
+  },
+  /** HA-Schaltungen von heute (noch nicht übernommene Vorschläge) als Einträge für „Heute“. */
+  _v2HaToday() {
+    const t = (this._data.ha_import && this._data.ha_import.today) || [];
+    return t.map((x) => ({ minute: x.minute, cat: "ha", icon: "🏠", title: x.name, text: `aus HA · ${x.text}`, ha: true }));
+  },
+
   // ---------------------------------------------------------------- Klicks
   /** true = erledigt. Wird von _onClick der Karte zuerst gefragt, wenn UI v2 aktiv ist. */
   async _v2Click(a, v, t, e) {
@@ -1331,6 +1513,7 @@ const M = {
       case "v2tab": if ((v !== "rooms" && !this._v2Leave()) || (v !== "flows" && !this._v2FLeave())) return true; if (v === "flows") st.flow = null; st.tab = v; st.mel = false; this._render(); return true;
       case "v2flow":
         if (e && e.target && e.target.closest("input, label.fsw")) return true;  // Schalter an der Kachel
+        st.imp = false;
         if (this._fedit && this._fedit.v2 && st.flow !== v && !this._v2FLeave()) return true;
         st.tab = "flows"; st.flow = v; st.fsaveErr = ""; this._render(); return true;
       case "v2flows": if (!this._v2FLeave()) return true; st.flow = null; this._render(); return true;
@@ -1370,6 +1553,21 @@ const M = {
       case "v2seg": st.ev = { room: st.room, seg: true, i: Number(v) }; this._render(); return true;
       case "v2ev": st.ev = { room: st.room, seg: false, i: Number(v) }; this._render(); return true;
       case "v2lvl": case "v2sel": case "v2gap": case "v2segdel": case "v2linked": case "v2undo": case "v2save": return this._v2PlanClick(a, v);
+      // 0.11.0: Aus Automationen übernehmen
+      case "v2imp": this._v2HaiOpen(v); return true;
+      case "v2impclose": st.imp = false; this._render(); return true;
+      case "v2hairead": this._v2HaiLoad(true); return true;
+      case "v2haisel": this._v2Hai().sel = v || null; this._v2Hai().confirm = null; this._render(); return true;
+      case "v2hailater": this._v2Hai().later = !this._v2Hai().later; this._render(); return true;
+      case "v2haiconf": this._v2Hai().confirm = v || null; this._render(); return true;
+      case "v2haiact": { const d = t.dataset.d; if (!["create", "adopt", "switch", "back", "remove", "later", "no", "new", "ok_seen"].includes(d)) return true;
+        if (d === "new") this._v2Hai().sel = v;
+        this._v2HaiCall({ type: "home_rhythm/ha_import/act", pid: v, do: d }); return true; }
+      case "v2haichoose": this._v2HaiCall({ type: "home_rhythm/ha_import/choose", key: v, choice: Number(t.dataset.d) }); return true;
+      case "v2haiauto": this._v2HaiCall({ type: "home_rhythm/ha_import/automation", aid: v, on: t.dataset.d === "1" }); return true;
+      case "v2hainext": { const h = this._v2Hai(), d = h.data, i = d.proposals.findIndex((p) => p.pid === h.sel);
+        h.sel = (d.proposals.slice(i + 1).concat(d.proposals).find((p) => ["neu", "have"].includes(p.st)) || {}).pid || h.sel; this._render(); return true; }
+      case "v2haf": this._setPref("v2HA", !this._pref("v2HA", true)); this._render(); return true;
       default: return false;
     }
   },

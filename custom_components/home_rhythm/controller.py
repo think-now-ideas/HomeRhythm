@@ -156,6 +156,8 @@ class HomeRhythmController:
         self._sun_cache: dict[str, tuple[datetime, datetime]] = {}
         self._sun_year_cache: dict[int, dict[str, Any]] = {}
         self.runner = None  # FlowRunner (Zeitpläne und Reaktionen), wird in __init__.py gesetzt
+        self.ha_import = None  # 0.11.0: ImportManager („Aus Automationen übernehmen“), wird in __init__.py gesetzt
+        self.stored_import: dict[str, Any] = {}
         self.stopped = False
         self.foreign_log: dict[str, list[dict[str, Any]]] = {}  # Gerät → fremde Änderungen (neueste zuletzt)
         self.dismissed: set[str] = set()  # ausgeblendete Hinweise ("ist gewollt")
@@ -200,6 +202,7 @@ class HomeRhythmController:
                     room["controls"] = []
         self.foreign_log = data.get("foreign", {}) or {}
         self.stored_flows = data.get("flows") or {}  # wird vom FlowRunner übernommen
+        self.stored_import = data.get("ha_import") or {}  # 0.11.0: Stand „Aus Automationen übernehmen“
         self.dismissed = set(data.get("dismissed", []) or [])
         self.req_none = {k for k in (data.get("req_none") or []) if isinstance(k, str)}  # Voraussetzungen bewusst „ohne“
         self.start_tab = data.get("start_tab") if data.get("start_tab") in START_TABS else "overview"
@@ -264,6 +267,7 @@ class HomeRhythmController:
                 "rooms": self.rooms,
                 "foreign": self.foreign_log,
                 **(self.runner.storage_data() if self.runner else {"flows": self.stored_flows}),
+                "ha_import": self.ha_import.dump() if self.ha_import else self.stored_import,
                 "dismissed": sorted(self.dismissed),
                 "req_none": sorted(self.req_none),
                 "start_tab": self.start_tab,
@@ -2535,6 +2539,7 @@ class HomeRhythmController:
             "sun": {k: v.isoformat() for k, v in zip(("sunrise", "sunset"), self.sun_times(dt_util.now().date()), strict=True)},
             "flows": self.runner.snapshot() if self.runner else None,
             "flow_devices": self.runner.devices() if self.runner else [],
+            "ha_import": self.ha_import.summary() if self.ha_import else None,  # 0.11.0: nur Anzahl, Meldungen, heutige HA-Schaltungen
             "humidity_sensors": self._humidity_sensor_list(),
             "temperature_sensors": self._temperature_sensor_list(),
             "control_candidates": self.controls.candidates(),
