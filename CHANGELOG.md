@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.11.4 – Haus zeigt wieder alles: Räume und Abläufe, Vorschau für alles
+- **UI v2, Haus:** Neben den Räumen stehen jetzt auch alle **Abläufe** – wie früher in der Übersicht von UI v1. Je Ablauf: Symbol (= von Hand schalten), Zustand (offen/zu, an/aus), nächster Schritt und Tagesband. Pausierte und ruhende Abläufe blass.
+- **Nach Art gruppiert** (Heizung · Rollläden · Licht & Steckdosen · Reaktionen), abschaltbar mit „nach Art gruppieren“ – dann eine Liste. In der Gruppe Heizung bleiben die Etagen als kleine Überschrift.
+- **Filter:** Arten (mehrere wählbar) und Zustand: alle · aktiv jetzt · von Hand · mit Meldung · ohne pausierte. Alles je Gerät gemerkt.
+- **Vorschau für alles:** In 🕐 Vorschau (Tag, Datum, Uhrzeit, „Angenommen“) zeigen auch die Abläufe den Plan zu diesem Zeitpunkt; Kacheln, die dann anders sind als jetzt, sind blau umrandet („anders als jetzt“). Die Liste rechts zeigt den gewählten Tag mit blauer Linie. Im Kopf: wie viele Rollläden offen bzw. Lichter/Steckdosen an.
+- Entwurf: „Haus zeigt alles, Entwurf 2“.
+
 ## 0.11.3 – Geteilte Automationen: Hinweis, „In HA öffnen“, zusammen umschalten
 - **Hinweis „Home Assistant schaltet noch mit“:** Eine alte Automation, die sich ein umgeschalteter Ablauf mit anderen Geräten teilt, bleibt an, bis alle betroffenen Abläufe umgestellt sind. Wurde der Ablauf in HomeRhythm inzwischen geändert, schaltet HA trotzdem wie bisher – das steht jetzt deutlich beim Vorschlag und unter Meldungen.
 - **„In HA öffnen ›“:** Jede alte Automation im Assistenten (auch unter „Bleiben in HA“, „Abschalten empfohlen“, „In HA schon aus“) öffnet mit einem Klick den Automationseditor von Home Assistant. Automationen ohne eigene id führen zur Automationsliste.
