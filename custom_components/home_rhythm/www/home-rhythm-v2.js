@@ -105,6 +105,10 @@ const CSS = `
   .v2 .fsw{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--v2sub);margin-left:6px;cursor:pointer}.v2 .fsw input{margin:0}
   .v2 .tag.ok{background:#e3f3e6;color:#2e7d32}
   .v2 .v2box .acbox{margin:0}.v2 .v2box h3 .modebar{font-weight:400}
+  .v2 .erow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;font-size:14px}.v2 .erow > span:first-child{color:var(--v2sub)}
+  .v2 .vinp.n{width:90px;text-align:right}.v2 .verdict{margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--v2soft);font-size:13.5px}
+  .v2 pre.code{background:var(--v2soft);border-radius:8px;padding:8px 10px;font-size:12.5px;overflow:auto}
+  .v2 .rlist .tag{font-size:10px;padding:0 6px;flex:none}.v2 .rlist button{overflow:hidden}.v2 .rlist button .rn{white-space:normal}
   .v2.narrow .rgrid{grid-template-columns:1fr}.v2.narrow .rlist{display:none}.v2.narrow .pdt{grid-template-columns:78px minmax(0,1fr)}
 `;
 
@@ -113,13 +117,14 @@ const num = (v, d = 1) => (v == null || v === "" || isNaN(v) ? "–" : Number(v)
 const hm = (iso) => { if (!iso) return ""; const d = new Date(iso); return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); };
 /** Schrittnummern aus dem v1-Editor („4 · Bedienteile“) weglassen – in UI v2 stehen die Teile in Reitern. */
 const noStep = (h) => h.replace(/<h3 class="step"><b>\d+<\/b>\s*·\s*/g, '<h3 class="step">').replace(/<h3 class="step">\s*·\s*/g, '<h3 class="step">');
+const num0 = (v) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 });
 const minHm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Methoden, die auf HomeRhythmCard.prototype gelegt werden (Präfix _v2). */
 const M = {
   _v2State() {
-    if (!this._v2) this._v2 = { tab: "house", lay: this._pref("v2Lay", "tiles"), hf: "all", mel: false, fold: new Set(this._pref("v2Fold", [])), days: {} };
+    if (!this._v2) this._v2 = { tab: this._pref("v2Start", "house"), lay: this._pref("v2Lay", "tiles"), hf: "all", mel: false, fold: new Set(this._pref("v2Fold", [])), days: {} };
     return this._v2;
   },
 
@@ -128,7 +133,7 @@ const M = {
     const st = this._v2State();
     const narrow = this.clientWidth && this.clientWidth < 620;
     const tabs = [["house", "Haus"], ["rooms", "Räume"], ["flows", "Abläufe"], ["setup", "Einrichtung"]];
-    const body = st.tab === "house" ? this._v2House(S) : st.tab === "rooms" ? this._v2Rooms(narrow) : st.tab === "flows" ? this._v2Flows(narrow) : this._v2Soon(tabs.find(([k]) => k === st.tab)[1]);
+    const body = st.tab === "house" ? this._v2House(S) : st.tab === "rooms" ? this._v2Rooms(narrow) : st.tab === "flows" ? this._v2Flows(narrow) : st.tab === "setup" ? this._v2Setup(narrow) : this._v2Soon(tabs.find(([k]) => k === st.tab)[1]);
     return `<style>${CSS}</style><div class="v2 ${narrow ? "narrow" : ""}">
       <div class="vtop"><div class="title">${shared.WORDMARK}${this._admin ? `<button class="gear" data-a="nav" data-v="/config/integrations/integration/home_rhythm" title="HomeRhythm in Home Assistant konfigurieren">⚙️</button>` : ""}</div>
         ${this._v2UiSwitch()}
@@ -179,15 +184,15 @@ const M = {
     const all = d.rooms.flatMap((r) => (r.devices || []).map((x) => ({ ...x, room: r.name }))).concat((d.flow_devices || []).map((x) => ({ ...x, room: "" })));
     const seen = new Set(), devs = all.filter((x) => { const k = x.device_id || x.entity_id; if (seen.has(k)) return false; seen.add(k); return true; });
     const low = devs.filter((x) => x.battery_low);
-    if (low.length) out.look.push({ c: "g", t: "Batterie", n: `${low.length} Gerät${low.length > 1 ? "e" : ""}`, d: low.map((x) => `${x.name}${x.battery != null ? ` ${num(x.battery, 0)} %` : ""}`).join(" · "), a: ["v2tab", "setup"] });
+    if (low.length) out.look.push({ c: "g", t: "Batterie", n: `${low.length} Gerät${low.length > 1 ? "e" : ""}`, d: low.map((x) => `${x.name}${x.battery != null ? ` ${num(x.battery, 0)} %` : ""}`).join(" · "), a: ["v2setup", "devs"] });
     const week = Date.parse(d.now) - 7 * 864e5;
     const off = devs.filter((x) => !x.available), oldOff = off.filter((x) => x.last_changed && Date.parse(x.last_changed) < week), newOff = off.filter((x) => !oldOff.includes(x));
-    if (newOff.length) out.look.push({ c: "r", t: "offline", n: `${newOff.length} Gerät${newOff.length > 1 ? "e" : ""} nicht erreichbar`, d: newOff.map((x) => x.name).join(" · "), a: ["v2tab", "setup"] });
-    if (oldOff.length) out.tidy.push({ c: "g", t: "offline", n: `${oldOff.length} Gerät${oldOff.length > 1 ? "e" : ""} seit über 7 Tagen weg`, d: oldOff.map((x) => x.name).join(" · "), a: ["v2tab", "setup"] });
+    if (newOff.length) out.look.push({ c: "r", t: "offline", n: `${newOff.length} Gerät${newOff.length > 1 ? "e" : ""} nicht erreichbar`, d: newOff.map((x) => x.name).join(" · "), a: ["v2setup", "devs"] });
+    if (oldOff.length) out.tidy.push({ c: "g", t: "offline", n: `${oldOff.length} Gerät${oldOff.length > 1 ? "e" : ""} seit über 7 Tagen weg`, d: oldOff.map((x) => x.name).join(" · "), a: ["v2setup", "devs"] });
     const yest = isoDate(new Date(Date.parse(d.now) - 864e5));
     for (const it of (d.flows && d.flows.items) || []) { const l = (it.log || [])[0]; if (l && l.kind === "bad" && l.at.slice(0, 10) >= yest) out.act.push({ c: "r", t: "Fehler", n: it.name, d: l.text, a: ["v2flow", it.id] }); }
     const req = d.requirements && d.requirements.missing;
-    if (req && req.length) out.tidy.push({ c: "g", t: "Einrichtung", n: "Voraussetzungen fehlen", d: req.join(", "), a: ["v2tab", "setup"] });
+    if (req && req.length) out.tidy.push({ c: "g", t: "Einrichtung", n: "Voraussetzungen fehlen", d: req.map((k) => ({ season: "Jahreszeit", vacation: "Urlaub", workday: "Feiertage (Workday)" })[k] || k).join(", "), a: ["v2setup", "modes"] });
     return out;
   },
 
@@ -734,6 +739,13 @@ const M = {
   /** Änderungen an Eingabefeldern (Zeit, Stufe, Standard-Stufe). */
   _v2Change(a, t) {
     const st = this._v2State(), r = this._data.rooms.find((q) => q.id === st.room);
+    // Einrichtung (unabhängig vom gewählten Raum)
+    if (a === "v2eset") {
+      const S = (st.edraft = st.edraft || { ...((this._data.energy || {}).settings || {}) });
+      S[t.dataset.k] = t.dataset.num ? (t.value === "" ? "" : Number(t.value)) : t.value; st.esaveErr = ""; this._render(); return true;
+    }
+    if (a === "v2start") { this._setPref("v2Start", t.value); return true; }
+    if (a === "v2stabsel") { st.stab = t.value; this._render(); return true; }
     if (!r) return false;
     if (a === "v2deflvl") { this._v2Ed(r).room.default_level = t.value; this._render(); return true; }
     if (a === "v2like") {
@@ -1005,6 +1017,88 @@ const M = {
     } catch (e) { /* Vorschau noch nicht da */ }
   },
 
+  // ---------------------------------------------------------------- Einrichtung (0.10.0)
+  _v2Setup(narrow) {
+    const st = this._v2State(), d = this._data;
+    if (!this._admin) return `<div class="soon">Die Einrichtung ist nur für Administratoren.<br><br>${this._v2SetupView()}</div>`;
+    const msgs = this._v2Messages(), devN = msgs.look.concat(msgs.act).filter((m) => ["offline", "Batterie", "Funk"].includes(m.t)).length;
+    const req = (d.requirements && d.requirements.missing) || [];
+    const secs = [["rooms", "Räume anlegen"], ["modes", "Hausmodi & Voraussetzungen", req.length], ["levels", "Stufen"], ["energy", "Energie & Gas"], ["devs", "Geräte & Funk", devN], ["view", "Anzeige & Raumkarten"], ["save", "Sichern & Aufräumen"]];
+    if (!secs.some(([k]) => k === st.stab)) st.stab = "modes";
+    const nav = secs.map(([k, l, n]) => `<button data-a="v2stab" data-v="${k}" class="${st.stab === k ? "on" : ""}"><span class="rn">${l}</span>${n ? `<span class="tag ${k === "modes" ? "g" : "r"}">${n}</span>` : ""}</button>`).join("");
+    const title = secs.find(([k]) => k === st.stab)[1];
+    let body;
+    switch (st.stab) {
+      case "rooms": body = `<div class="v2box">${this._setupAreasHtml()}</div>`; break;
+      case "modes": body = `<div class="v2set"><div class="v2box" style="grid-column:1/-1"><h3>Hausmodi</h3>${this._modesHtml()}</div><div class="v2box" style="grid-column:1/-1">${this._reqHtml()}</div></div>`; break;
+      case "levels": this._levelsOpen = true; body = `<div class="v2box">${this._levelsHtml()}</div>`; break;
+      case "energy": body = this._v2Energy(); break;
+      case "devs": body = `<div class="rtabs">${[["dev", "Geräte"], ["radio", "Funk"]].map(([k, l]) => `<button data-a="v2sdev" data-v="${k}" class="${(st.sdev || "dev") === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        <div class="v2box">${(st.sdev || "dev") === "dev" ? this._devicesHtml() : this._radioTabHtml()}</div>`; break;
+      case "view": body = this._v2SetupView(); break;
+      default: body = this._v2SetupSave();
+    }
+    return `<div class="rgrid"><nav class="rlist" aria-label="Einrichtung">${nav}</nav><div><div class="rhead">${narrow ? `<button class="vbtn" data-a="v2tab" data-v="house">‹ Haus</button>` : ""}<h2>${esc(title)}</h2></div>
+      ${narrow ? `<select class="vinp" data-a="v2stabsel" aria-label="Bereich" style="margin-bottom:10px;width:100%">${secs.map(([k, l]) => `<option value="${k}" ${st.stab === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>` : ""}${body}</div></div>`;
+  },
+  /** Energie & Gas – Formular mit gesammeltem Speichern (home_rhythm/energy/save, gleiches Schema wie der Optionen-Dialog). */
+  _v2Energy() {
+    const st = this._v2State(), e = this._data.energy || {}, S = (st.edraft = st.edraft || { ...(e.settings || {}) }), dirty = JSON.stringify(S) !== JSON.stringify(e.settings || {});
+    const states = (this._hass && this._hass.states) || {};
+    const sensors = (filter) => Object.keys(states).filter((k) => k.startsWith("sensor.") && filter(states[k])).sort();
+    const gasCand = sensors((x) => ["m³", "kWh"].includes(x.attributes.unit_of_measurement) && ["total", "total_increasing"].includes(x.attributes.state_class) && (x.attributes.device_class === "gas" || x.attributes.device_class === "energy" || /gas/i.test(x.entity_id)));
+    const opt = (list, cur, none) => `<option value="">${esc(none)}</option>${list.map((k) => `<option value="${esc(k)}" ${k === cur ? "selected" : ""}>${esc((states[k] && states[k].attributes.friendly_name) || k)} (${esc(states[k].attributes.unit_of_measurement || "")})</option>`).join("")}${cur && !list.includes(cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ""}`;
+    const num = (k, step, unit, lab) => `<label class="erow"><span>${lab}</span><span><input class="vinp n" type="number" step="${step}" value="${esc(S[k] ?? "")}" data-a="v2eset" data-k="${k}" data-num="1"> ${unit}</span></label>`;
+    const g = e.gas || {}, prob = (x) => x && x.problem ? `<div class="vhint warnc">⚠ ${esc(x.problem)}</div>` : "";
+    return `<div class="v2set">
+      <div class="v2box"><h3>Gas <small class="vhint">neu in 0.10.0</small></h3>
+        <label class="erow"><span>Gas Heizung</span><select class="vinp" data-a="v2eset" data-k="gas_sensor">${opt(gasCand, S.gas_sensor, "– keiner (Gas ausblenden) –")}</select></label>${prob(g.heating)}
+        <label class="erow"><span>Gas Warmwasser</span><select class="vinp" data-a="v2eset" data-k="gas_ww_sensor">${opt(gasCand, S.gas_ww_sensor, "– keiner –")}</select></label>${prob(g.water)}
+        ${num("gas_kwh_per_m3", 0.01, "kWh je m³", "Umrechnung")}
+        <div class="vhint">Zur Auswahl stehen Zähler in m³ oder kWh mit Zustandsklasse total/total_increasing. Tageszähler sind in Ordnung – auch wenn sie erst nachts um 1:30 auf 0 springen. Umrechnung: Brennwert × Zustandszahl von der Gasrechnung. Ohne Sensor zeigt UI v2 nur Heizstunden.</div></div>
+      <div class="v2box"><h3>Preise & Klima-Entscheidung</h3>
+        ${num("gas_price", 0.01, "ct/kWh", "Gaspreis")}${num("boiler_efficiency", 1, "%", "Wirkungsgrad Therme")}${num("power_price", 0.01, "ct/kWh", "Strompreis")}${num("hysteresis", 0.5, "K", "Schaltabstand Klima")}
+        <div class="vhint">Preis aus einer Entität und Außentemperatur-Sensoren: im Optionen-Dialog der Integration.</div>
+        <div class="verdict">Wärme aus Gas ${num0(e.heat_cost_gas)} ct/kWh → Klima lohnt ab COP ${num0(e.break_even_cop)}.</div></div>
+      <div class="v2box"><h3>Außentemperatur & Jahreszeit</h3>
+        <label class="erow"><span>Mehrere Sensoren</span><select class="vinp" data-a="v2eset" data-k="outdoor_aggregate"><option value="mean" ${S.outdoor_aggregate === "mean" ? "selected" : ""}>Mittelwert</option><option value="min" ${S.outdoor_aggregate === "min" ? "selected" : ""}>kältester</option></select></label>
+        ${num("outdoor_minutes", 5, "Min.", "gemittelt über")}${num("winter_below", 0.5, "°C", "Winter unter")}${num("hot_above", 0.5, "°C", "Heißphase über")}
+        <div class="vhint">Sensoren: ${esc((S.outdoor_entities || []).join(", ") || "keine")} (ändern im Optionen-Dialog).</div></div>
+      </div>
+      ${dirty ? `<div class="save"><b>Geändert</b>${st.esaveErr ? `<span class="err">${esc(st.esaveErr)}</span>` : ""}<span class="sp"></span><button class="vbtn" data-a="v2eundo">Verwerfen</button><button class="vbtn pri" data-a="v2esave">Speichern</button></div>` : ""}`;
+  },
+  async _v2EnergySave() {
+    const st = this._v2State(), S = st.edraft;
+    try {
+      await this._ws({ type: "home_rhythm/energy/save", settings: S });
+      st.edraft = null; st.esaveErr = ""; st.gas = null;
+      setTimeout(() => this._fetch(), 1500);  // HA lädt die Integration neu
+    } catch (err) { st.esaveErr = (err && err.message) || "Speichern fehlgeschlagen"; }
+    this._render();
+  },
+  _v2SetupView() {
+    const st = this._v2State(), ui = this._uiVersion();
+    const yaml = (lay) => `type: custom:home-rhythm-card\narea: kueche\nlayout: ${lay}\nui: v2`;
+    return `<div class="v2set"><div class="v2box"><h3>Diese Karte <small class="vhint">je Gerät/Browser gemerkt</small></h3>
+        <label class="erow"><span>Ansicht</span><span class="vseg"><button data-a="uiset" data-v="v1" class="${ui === "v1" ? "on" : ""}">UI v1</button><button data-a="uiset" data-v="v2" class="${ui === "v2" ? "on" : ""}">UI v2</button></span></label>
+        <label class="erow"><span>Haus/Abläufe als</span><span class="vseg"><button data-a="v2lay" data-v="tiles" class="${st.lay === "tiles" ? "on" : ""}">Kacheln</button><button data-a="v2lay" data-v="rows" class="${st.lay === "rows" ? "on" : ""}">Zeilen</button></span></label>
+        <label class="erow"><span>Start-Reiter</span><select class="vinp" data-a="v2start">${[["house", "Haus"], ["rooms", "Räume"], ["flows", "Abläufe"], ["setup", "Einrichtung"]].map(([k, n]) => `<option value="${k}" ${this._pref("v2Start", "house") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+        <div class="vhint">Für alle Geräte festlegen: Karten-Option <code>ui: v1</code> oder <code>ui: v2</code> in der Karte.</div></div>
+      <div class="v2box"><h3>Raumkarten im Dashboard</h3><div class="vhint">Eine Raumkarte zeigt einen Raum; <code>layout: knopf</code> ist der kleine Knopf. Mit <code>ui: v2</code> öffnet ein Tippen auf die Fläche den Raum in UI v2.</div>
+        <pre class="code">${esc(yaml("knopf"))}</pre></div></div>`;
+  },
+  _v2SetupSave() {
+    const d = this._data, msgs = this._v2Messages();
+    const tidy = msgs.tidy.map((m) => `<div class="mrow" data-a="${esc(m.a[0])}" data-v="${esc(m.a[1])}"><span class="tag ${m.c}">${esc(m.t)}</span><span class="d"><b>${esc(m.n)}</b><small>${esc(m.d)}</small></span><span>›</span></div>`).join("");
+    const hid = d.rooms.filter((r) => r.dismissed_count).map((r) => `<div class="mrow" style="cursor:default"><span class="d"><b>${esc(r.name)}</b><small>${r.dismissed_count} ausgeblendete${r.dismissed_count > 1 ? "" : "r"} Hinweis${r.dismissed_count > 1 ? "e" : ""} („ist gewollt“)</small></span><button class="vbtn" data-a="resethints" data-v="${esc(r.id)}">wieder zeigen</button></div>`).join("");
+    return `<div class="v2set"><div class="v2box"><h3>Sichern</h3><div class="vhint">Räume, Stufen und Abläufe als Datei. Protokolle, Hand-Änderungen und Benutzernamen sind nicht enthalten. HomeRhythm ist auch im HA-Backup enthalten.</div>
+        ${this._importMsg ? `<div class="vhint"><b>${esc(this._importMsg)}</b></div>` : ""}
+        <div class="btnrow" style="margin-top:8px"><button class="vbtn" data-a="export">Export (JSON)</button><label class="vbtn">Import …<input type="file" accept=".json,application/json" data-a="import" hidden></label></div></div>
+      <div class="v2box"><h3>Aufräumen</h3>${tidy || `<div class="none">nichts aufzuräumen</div>`}${hid}</div>
+      <div class="v2box"><h3>HomeRhythm ${esc((this._v2Shared || {}).VERSION || "")}</h3><div class="vhint">Läuft komplett lokal in Home Assistant – keine Cloud, keine Daten nach außen.</div>
+        <div class="btnrow" style="margin-top:8px"><button class="vbtn" data-a="nav" data-v="/config/integrations/integration/home_rhythm">Integration in HA</button></div></div></div>`;
+  },
+
   // ---------------------------------------------------------------- Klicks
   /** true = erledigt. Wird von _onClick der Karte zuerst gefragt, wenn UI v2 aktiv ist. */
   async _v2Click(a, v, t, e) {
@@ -1021,6 +1115,12 @@ const M = {
       case "v2forder": st.forder = !st.forder; this._render(); return true;
       case "v2fundo": this._fedit = null; st.fsaveErr = ""; if (st.flow === "__new") st.flow = null; this._render(); return true;
       case "v2fsave": this._v2SaveFlow(); return true;
+      case "v2stab": st.stab = v; this._render(); return true;
+      case "v2setup": if (!this._v2Leave() || !this._v2FLeave()) return true; st.tab = "setup"; st.stab = v; st.mel = false; this._render(); return true;
+      case "v2sdev": st.sdev = v; this._render(); return true;
+      case "v2eundo": st.edraft = null; st.esaveErr = ""; this._render(); return true;
+      case "v2esave": this._v2EnergySave(); return true;
+      case "edit": if (st.tab !== "setup") return false; st.tab = "rooms"; st.room = v; this._render(); return true;  // Raum aus der Einrichtung → Raum-Seite
       case "v2modes": st.modes = !st.modes; this._render(); return true;
       case "v2prev":
         st.prev = !st.prev;

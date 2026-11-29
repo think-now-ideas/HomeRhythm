@@ -1972,8 +1972,8 @@
       }).join("") + `<div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
     }
 
-    _setupHtml() {
-      if (!this._admin) return `<div class="empty">Die Einrichtung ist nur für Administratoren.</div>`;
+    /** Bereiche mit Thermostaten → Räume anlegen/bearbeiten (0.10.0 herausgelöst, auch für UI v2). */
+    _setupAreasHtml() {
       const d = this._data;
       const q = this._search.trim().toLowerCase();
       const roomsByEntity = Object.fromEntries(d.rooms.flatMap((r) => [...r.climate_entities, ...(r.ac_entities || [])].map((e) => [e, r])));
@@ -2005,14 +2005,22 @@
         return rows ? `<div class="floor">${esc(name)}</div><div class="tile list">${rows}</div>` : "";
       }).join("");
       return `
+        <input type="search" placeholder="Bereich oder Thermostat suchen" data-a="search" value="${esc(this._search)}">
+        ${html || `<div class="empty">Keine Bereiche mit Thermostat gefunden.</div>`}
+        ${unassigned.some((c) => !roomsByEntity[c.entity_id] && !c.wrapped_by) ? `<div class="floor">Thermostate ohne Bereich</div><div class="tile list">${unassigned.filter((c) => !roomsByEntity[c.entity_id] && !c.wrapped_by).map((c) => `<div class="area"><div><div class="name">${esc(c.name)}${c.wrapper ? `<span class="badge">${c.wrapper}</span>` : ""}</div><div class="sub">${esc(c.entity_id)}</div></div><div><button class="btn" data-a="add-entity" data-v="${esc(c.entity_id)}">Hinzufügen</button></div></div>`).join("")}</div>` : ""}
+        <div class="actions"><button class="btn" data-a="add" data-v="">Raum ohne Vorschlag anlegen</button></div>`;
+    }
+
+    _setupHtml() {
+      if (!this._admin) return `<div class="empty">Die Einrichtung ist nur für Administratoren.</div>`;
+      const d = this._data;
+      const wrappedCount = d.climates.filter((c) => c.wrapped_by).length;
+      return `
         ${this._reqHtml()}
         ${this._levelsHtml()}
         <div class="hint">Räume sind Bereiche aus Home Assistant. Ein Raum kann mehrere Thermostate haben (Fritz!DECT, Better Thermostat, Zigbee, Klimaanlage …), alle folgen demselben Plan. Rollläden, Licht und Steckdosen richtest du unter „Abläufe“ ein.</div>
         ${wrappedCount ? `<div class="hint">${wrappedCount} Thermostat${wrappedCount > 1 ? "e stecken" : " steckt"} in Better Thermostat (BT) oder Versatile Thermostat (VT) und ${wrappedCount > 1 ? "werden" : "wird"} nur darüber gesteuert – sie erscheinen hier nicht einzeln.</div>` : ""}
-        <input type="search" placeholder="Bereich oder Thermostat suchen" data-a="search" value="${esc(this._search)}">
-        ${html || `<div class="empty">Keine Bereiche mit Thermostat gefunden.</div>`}
-        ${unassigned.some((c) => !roomsByEntity[c.entity_id] && !c.wrapped_by) ? `<div class="floor">Thermostate ohne Bereich</div><div class="tile list">${unassigned.filter((c) => !roomsByEntity[c.entity_id] && !c.wrapped_by).map((c) => `<div class="area"><div><div class="name">${esc(c.name)}${c.wrapper ? `<span class="badge">${c.wrapper}</span>` : ""}</div><div class="sub">${esc(c.entity_id)}</div></div><div><button class="btn" data-a="add-entity" data-v="${esc(c.entity_id)}">Hinzufügen</button></div></div>`).join("")}</div>` : ""}
-        <div class="actions"><button class="btn" data-a="add" data-v="">Raum ohne Vorschlag anlegen</button></div>
+        ${this._setupAreasHtml()}
         <div class="sech"><h2>Weiteres</h2></div>
         <div class="setg">
           <div class="tile setc"><span class="sico">🧭</span><div><b>Hausmodi, Helfer &amp; Energie</b><div class="hint">Jahreszeit, Urlaub, Arbeitstag, Anwesenheit, Außensensoren, Gas- und Strompreis</div></div>

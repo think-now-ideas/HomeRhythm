@@ -2415,6 +2415,10 @@ class HomeRhythmController:
             "hysteresis": float(self.options[CONF_HYSTERESIS]),
             "default_ac": DEFAULT_AC,
             "gas": self._gas_info(),
+            # 0.10.0: Rohwerte für die Einrichtung in UI v2 (Energie & Gas) – keine Geheimnisse, nur Zahlen und Entitäts-IDs
+            "settings": {k: self.options.get(k) for k in ("outdoor_entities", "outdoor_aggregate", "outdoor_minutes", "gas_price", "gas_price_entity",
+                                                           "gas_sensor", "gas_ww_sensor", "gas_kwh_per_m3", "boiler_efficiency", "power_price",
+                                                           "power_price_entity", "hysteresis", "winter_below", "hot_above")},
         }
         return {
             "start_tab": self.start_tab,
