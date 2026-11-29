@@ -37,3 +37,20 @@ async def test_room_cards_v2_and_v1(state, server):
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
+
+
+async def test_non_admin_sees_no_settings(state, server):
+    """Sicherheit/Bedienung: Nicht-Admins sehen Räume und Abläufe, aber keine Einstellungsreiter und keine Einrichtung."""
+    snap, _a = state
+    pg = await _open(server)
+    try:
+        await pg.evaluate(MOCK.replace("is_admin: true", "is_admin: false"), snap)
+        await _until(pg, "Als Nächstes")
+        await pg.evaluate("q('[data-a=v2tab][data-v=rooms]').click()")
+        t = await _until(pg, "Einstellungen ändern nur Administratoren")
+        assert await pg.evaluate("!q('[data-a=v2rtab]') && !q('[data-a=v2lvl]')")
+        await pg.evaluate("q('[data-a=v2tab][data-v=setup]').click()")
+        await _until(pg, "nur für Administratoren")
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)

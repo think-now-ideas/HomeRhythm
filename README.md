@@ -38,6 +38,8 @@ Home-Assistant-Automation** anlegen lassen.
 | **Klimaanlage** | Heizt mit, wenn sie billiger ist als Gas (COP-Kurve, Gas- und Strompreis, Wirkungsgrad), Heizkörper als Reserve, Kühlen in der Heißphase mit Vorkühlen. |
 | **Abläufe – Zeitpläne** | Rollläden oder Licht/Steckdosen frei gruppieren (einzeln oder per Bereich, Etage, Label), Schaltpunkte nach Uhrzeit oder Sonne ± Minuten mit „frühestens/spätestens“, Arbeitstag/freier Tag/Wochentage, Bedingungen mit UND/ODER-Gruppen, „nur falls nötig“, „nachprüfen & wiederholen“, Urlaubssimulation, „Nächsten Schaltpunkt überspringen“. |
 | **Abläufe – Reaktionen** | Wenn → Dann: Bewegung, Knopf, Schalter, Leistung über/unter X … → einschalten, warten, „warten bis …“ mit Nachlauf, Warnblinken, Rollladen-Position, Nachricht. |
+| **Oberfläche (ab 0.10.0)** | Zwei Ansichten, umschaltbar: **UI v2** (Haus · Räume · Abläufe · Einrichtung, Zeitband gestern bis morgen je Raum und je Ablauf, Einstellungen in Reitern, gesammelt speichern) und **UI v1** (bisherige Karte). |
+| **Gas (ab 0.10.0)** | Gasverbrauch aus deinem Zähler (Tageszähler oder Zählerstand, m³ oder kWh): heute, gestern, je 2 Stunden, geschätzter Anteil je Raum nach Heizzeit. |
 | **Übersicht** | Was gerade gilt, Hinweise mit direktem Sprung, Zeitleiste für heute oder ein gewähltes Datum. |
 | **Geräte** | Batterie und Erreichbarkeit aller Thermostate, Sensoren, Rollläden, Lampen und Melder. |
 | **Sicherheit** | Fremde Steuerung erkennen, nach Neustart nichts nachholen, nichts schalten, solange Hausmodi „nicht verfügbar“ sind. |
@@ -99,6 +101,24 @@ Später änderst du alles unter **Einstellungen → Geräte & Dienste → HomeRh
 
 ## Die Karte
 
+Ab 0.10.0 hat jede HomeRhythm-Karte oben den Umschalter **UI v1 | UI v2**. Standard ist **UI v2**; die Wahl merkt sich
+jedes Gerät bzw. jeder Browser. Für alle festlegen lässt sie sich mit der Karten-Option `ui: v1` oder `ui: v2`.
+UI v1 bleibt unverändert und bekommt nur noch Fehlerbehebungen.
+
+### UI v2
+
+| Bereich | Inhalt |
+|---|---|
+| **Haus** | Was gilt (Titel nach Hausmodi), außen, Gas heute/gestern, „heizen gerade x von y“. **Modi ▾** (Jahreszeit, Urlaub, Ereignis, Anlass), **🕐 Vorschau** (Tag, Uhrzeit, „Angenommen“ – alle Kacheln und Zeitbänder zeigen dann diesen Zeitpunkt), **Meldungen** (Jetzt handeln · Ansehen · Aufräumen). Räume als **Kacheln oder Zeilen** nach Etagen, je Raum ein Wort-Etikett und ein Tagesband; rechts „Als Nächstes“ und Gas je 2 Stunden. |
+| **Räume** | Liste links, Raum rechts: Ist, Soll, Stufe, Grund, **Zeitband gestern bis morgen** (Soll-Stufen aus dem Plan, Ist und „heizt“ aus dem HA-Verlauf, Punkte für Änderungen von außen und von Hand), geheizte Stunden, Gas-Anteil. Reiter **Plan · Regeln · Geräte · Klima · Mehr** mit allen Einstellungen; gespeichert wird gesammelt („Geändert · Verwerfen · Speichern“). |
+| **Abläufe** | Zeitpläne und Reaktionen als Kacheln oder Zeilen, Schalter an/aus, Reihenfolge, Vorlagen, „Heute“ mit allen Schaltpunkten. Je Ablauf ein **Zeitband je Gerät** (wie es stand, was geplant ist, ✓/✗) und die Reiter **Wann · Geräte · Mehr**. |
+| **Einrichtung** | Räume anlegen · Hausmodi & Voraussetzungen · Stufen · Energie & Gas · Geräte & Funk · Anzeige & Raumkarten · Sichern & Aufräumen. Nur für Administratoren. |
+
+Das Symbol vorne an Raum oder Ablauf öffnet immer das **Bedien-Fenster**. Nicht-Administratoren sehen alles und
+können bedienen, aber keine Einstellungen ändern.
+
+### UI v1 (bisherige Ansicht)
+
 | Reiter | Inhalt |
 |---|---|
 | **Übersicht** | Kopf in einer Zeile: was heute gilt, Hausmodi (Pillen, „mehr ⌄“), Zähler 🔥 ✋ ★ 🔋 📡 ⚠ – antippen zeigt die Liste mit Sprung zum Raum/Gerät; ⚙ wählt, welche Hinweise erscheinen. **🕐 Vorschau** klappt Tag, Uhrzeit-Regler und „Angenommen“ auf (was wäre wenn). Links Räume und Abläufe wie in den Reitern, rechts die **Zeitleiste** des Tages. Zeile antippen öffnet sie im Reiter, Symbol antippen öffnet das Bedien-Fenster. |
@@ -122,6 +142,17 @@ Bereichs sind vorausgewählt. Ein Thermostat gehört immer nur zu einem Raum.
 - **Better Thermostat / Versatile Thermostat** werden erkannt: Gesteuert wird der Regler, das Gerät darunter wird
   ausgeblendet, damit nicht zwei Stellen dasselbe Ventil stellen.
 - **Luftfeuchte** automatisch: Sensor aus BT/VT, sonst am Thermostat (z. B. FRITZ!DECT 440), sonst Raumsensor im Bereich.
+- **Verknüpfte Tage (ab 0.10.0):** Samstag „wie Mo–Fr“, Sonntag/Feiertag „wie Mo–Fr“ oder „wie Samstag“ – ändert sich
+  die Vorlage, ziehen die verknüpften Tage mit. Wird ein verknüpfter Tag selbst geändert, löst sich die Verknüpfung.
+- **Thermostat auf „auto“ (ab 0.10.0):** Viele Zigbee-Thermostate haben einen eigenen Wochenplan („auto“). Bei der Art
+  „Thermostat direkt“ wertet HomeRhythm Sollwert-Wechsel in „auto“ nicht als Hand-Änderung, sondern stellt das Gerät
+  einmal zurück auf „Heizen“ (vermerkt unter „Von außen geändert“). Nach dem 3. Mal in 24 h hört HomeRhythm auf und
+  meldet es – so gibt es kein Hin und Her mit einer App oder Automation. Wer „auto“ bewusst nutzt: im Raum unter
+  Geräte „Thermostat-Modus nicht ändern“.
+- **Gas (ab 0.10.0):** Einrichtung → Energie & Gas (oder Optionen der Integration): „Gasverbrauch Heizung“, optional
+  „Warmwasser“, dazu „kWh je m³“ (Brennwert × Zustandszahl von der Gasrechnung). Geeignet sind Sensoren mit
+  Zustandsklasse `total` oder `total_increasing` – auch Tageszähler, die (wie bei manchen Cloud-Integrationen erst
+  nachts) auf 0 springen; die Werte kommen aus der Langzeit-Statistik von Home Assistant.
 
 ### Klimaanlage, die mitheizt
 
@@ -267,7 +298,13 @@ layout: standard       # compact | standard | tablet
 step: 0.5              # + / − in 0,5 oder 1 °C
 quick: [komfort, boost, today, off]   # Stufen-Schlüssel (komfort, absenkung, nacht, bad, extra1 …), boost, today, off
 title: Arbeitszimmer OG   # optional
+ui: v2                 # optional (ab 0.10.0): v1 | v2 – sonst wie auf diesem Gerät gewählt
 ```
+
+In **UI v2** zeigen Standard und Kompakt die Kachel aus der großen Karte (Ist → Soll, Stufe, „bis … dann …“, bei
+Standard mit Tagesband), darunter − / + und die Schnellwahl. Der Raumknopf behält Form und Größe und zeigt
+„Ist → Soll · bis … → Stufe“ und ein Wort-Etikett (z. B. „Funk“). Wer das bisherige Aussehen behalten will
+(z. B. auf einer bestehenden Etagenseite), setzt `ui: v1`.
 
 Statt `room:` geht auch `area:` mit der ID des Home-Assistant-Bereichs (ab 0.9.13). Die Karte nimmt dann den
 Home-Rhythm-Raum mit diesem Bereich, bei mehreren den ersten; `room:` hat Vorrang. Gibt es zu dem Bereich keinen
@@ -378,6 +415,10 @@ Erst wenn alle Räume und Abläufe angelegt sind:
   wird nichts geschrieben. Nachrichtentexte dürfen keine Template-Klammern enthalten.
 - **Zirkelbezüge** („Zeitplan A gilt, wenn Zeitplan B …, und B, wenn A …“) werden beim Speichern abgelehnt.
 - **Sommer-/Winterzeit:** Schaltpunkte in der doppelten Stunde laufen nur einmal, in der übersprungenen Stunde werden sie nachgeholt.
+- **Ab 0.10.0:** UI v2 liest Verlauf und Statistik (Ist-Temperaturen, „heizt“, Gaszähler) über die normalen,
+  lokalen Abfragen von Home Assistant – mit den Rechten des angemeldeten Benutzers. Energie & Gas aus der Karte
+  speichern nur **Administratoren**; erlaubt sind nur die Felder des Energie-Schritts, geprüft mit demselben Schema wie
+  der Optionen-Dialog. Das Zurückstellen von „auto“ ist auf 3× in 24 h je Thermostat begrenzt.
 - Die Karte zeigt alle Texte maskiert an (kein HTML aus Namen oder Werten).
 
 Sicherheitslücke gefunden? Bitte nicht als öffentliches Issue, sondern über „Security → Report a vulnerability“ melden.
@@ -440,5 +481,7 @@ thermostats and AC units by weekly schedules and house modes (season, vacation, 
 for every room *why* a temperature applies and until when, detects manual changes and foreign control, and decides
 whether gas or the heat pump/AC is cheaper. Its *Abläufe* (flows) switch freely grouped covers, lights and plugs at
 time/sun-based points with AND/OR conditions, and *reactions* handle triggers like motion or buttons. Every flow can
-optionally be written as a native Home Assistant automation. Install via HACS (custom repository) and add
+optionally be written as a native Home Assistant automation. Since 0.10.0 the card offers a new view (UI v2: house,
+rooms, flows, setup with a yesterday-to-tomorrow timeline per room and per flow) next to the classic one (UI v1),
+shows gas consumption from your meter, and resets thermostats that were switched to their own “auto” schedule. Install via HACS (custom repository) and add
 `type: custom:home-rhythm-card` to a dashboard.

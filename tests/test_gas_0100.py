@@ -65,3 +65,19 @@ async def test_energy_save_ws(hass, ctrl_with, hass_ws_client):
     assert hass.config_entries.async_entries("home_rhythm")[0].options["gas_sensor"] == ""
     snap = hass.data["home_rhythm"]["controller"].snapshot()
     assert snap["energy"]["settings"]["gas_kwh_per_m3"] == 10.4
+
+
+async def test_energy_save_security(hass, ctrl_with, hass_ws_client, hass_read_only_access_token):
+    """Sicherheit: nur Admins; nur Felder des Energie-Schritts – andere Optionen lassen sich darüber nicht ändern."""
+    await ctrl_with({"season_entity": "input_select.jahreszeit"}, {})
+    ws = await hass_ws_client(hass, hass_read_only_access_token)
+    await ws.send_json({"id": 1, "type": "home_rhythm/energy/save", "settings": {"gas_price": 50}})
+    res = await ws.receive_json()
+    assert not res["success"] and res["error"]["code"] == "unauthorized"
+    ws2 = await hass_ws_client(hass)
+    await ws2.send_json({"id": 2, "type": "home_rhythm/energy/save", "settings": {"season_entity": "input_select.boese", "gas_price": 13}})
+    res = await ws2.receive_json()
+    assert res["success"], res
+    await hass.async_block_till_done()
+    opts = hass.config_entries.async_entries("home_rhythm")[0].options
+    assert opts["season_entity"] == "input_select.jahreszeit" and opts["gas_price"] == 13

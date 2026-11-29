@@ -110,6 +110,7 @@ const CSS = `
   .v2 pre.code{background:var(--v2soft);border-radius:8px;padding:8px 10px;font-size:12.5px;overflow:auto}
   .v2 .rlist .tag{font-size:10px;padding:0 6px;flex:none}.v2 .rlist button{overflow:hidden}.v2 .rlist button .rn{white-space:normal}
   .v2.rc2 .tile{cursor:pointer;border:0;padding:0;box-shadow:none;background:none}.v2 .rc2ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.v2 .rc2ctl b{min-width:52px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+  .v2 .v2hint{margin:0 0 10px}.v2 .v2hint .foreign,.v2 .v2hint .warnbox{margin:0}
   .v2.narrow .rgrid{grid-template-columns:1fr}.v2.narrow .rlist{display:none}.v2.narrow .pdt{grid-template-columns:78px minmax(0,1fr)}
 `;
 
@@ -473,13 +474,14 @@ const M = {
         <button class="vbtn pri" data-a="ctl" data-v="${esc(r.id)}">${this._v2Ico(r)} Bedienen</button></div>
       <div class="rnow"><span class="big">${num(c.current_temperature)} °</span><span class="s">Soll</span><b>${res.hvac_mode === "off" ? "aus" : `${num(res.temperature)} °`}</b>${this._v2Lvl(r)}<span class="s">${esc(why)}${heat ? " · heizt gerade" : ""}</span>
         ${r.manual ? `<button class="vbtn" data-a="clear" data-v="${esc(r.id)}">Zurück zum Plan</button>` : ""}</div>
+      ${(r.hints || []).length || r.kind_hint ? `<div class="v2hint">${this._foreignHtml(r)}</div>` : ""}${this._stuck(r).length ? `<div class="v2hint">${this._stuckHtml(r)}</div>` : ""}
       ${this._v2Band(r, narrow, h)}
       <div class="sumrow">${sums ? `<div>Letzte 24 h geheizt <b>${num(sums.h24)} h</b></div><div>heute <b>${num(sums.today)} h</b></div>` : `<div>Verlauf wird geladen …</div>`}${(() => {
         const sh = this._v2GasShare(r);
         return sh ? `<div title="Haus-Gas heute, verteilt nach der Heizzeit aller Räume – grobe Schätzung">Gas heute <b>≈ ${num(sh.m3)} m³</b> (≈ ${num(sh.m3 * sh.f, 0)} kWh · ${num(sh.pct, 0)} % des Hauses)</div>` : "";
       })()}</div>
-      <div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2rtab" data-v="${k}" class="${st.rtab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      ${st.rtab === "plan" ? this._v2Plan(r) : this._v2RoomTab(r, st.rtab)}
+      ${this._admin ? `<div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2rtab" data-v="${k}" class="${st.rtab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      ${st.rtab === "plan" ? this._v2Plan(r) : this._v2RoomTab(r, st.rtab)}` : `<p class="vhint">Einstellungen ändern nur Administratoren. Bedienen geht über „Bedienen“.</p>`}
       ${draft ? `<div class="save"><b>Geändert</b>${err ? `<span class="err">${esc(err)}</span>` : ""}<span class="sp"></span><button class="vbtn" data-a="v2undo">Verwerfen</button><button class="vbtn pri" data-a="v2save">Speichern</button></div>` : ""}`;
   },
 
@@ -487,11 +489,11 @@ const M = {
   _v2RoomTab(r, tab) {
     const ed = this._v2Ed(r), room = ed.room, d = this._data, sh = this._v2Shared || {};
     if (tab === "rules") {
-      return `<div class="v2set">${this._rulesHtml(room)}
+      return `<div class="v2set"><div class="v2box" style="grid-column:1/-1"><h3>Heute</h3>${this._todayHtml(r)}</div>${this._rulesHtml(room)}
         <div class="v2box"><h3>Hand-Änderung</h3><div class="grid2"><label>gilt<select class="inp" data-a="field" data-f="manual_mode">
           ${(sh.MANUAL_MODES || []).map(([v, n]) => `<option value="${v}" ${v === String(room.manual_mode) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>
           <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" data-a="field" data-f="party_room" ${room.party_room ? "checked" : ""}> Party-Raum (bei Ereignis „Party“ Komfort bis 1 Uhr)</label></div>
-        <p class="vhint">„Heute anders“ und Ausnahmen für einzelne Tage: über „Bedienen“.</p></div>`;
+</div>`;
     }
     if (tab === "dev") {
       const kinds = (sh.RT_KINDS || []).map(([k, n]) => `<button class="seg big ${room.kind === k ? "on" : ""}" data-a="rtkind" data-v="${k}">${esc(n)}</button>`).join("");
@@ -504,7 +506,7 @@ const M = {
             <option value="0" ${room.linked === false ? "selected" : ""}>einzeln – jedes eigene Hand-Änderung</option></select></label></div>` : ""}
           ${room.kind === "direct" ? `<label class="hint" style="display:flex;gap:6px;align-items:flex-start;margin-top:8px"><input type="checkbox" data-a="field" data-f="keep_device_mode" ${room.keep_device_mode ? "checked" : ""}> <span>Thermostat-Modus nicht ändern – „auto“ (eigener Wochenplan im Gerät) ist gewollt. Sonst stellt HomeRhythm ein Thermostat auf „auto“ zurück auf Heizen (höchstens 3× in 24 h).</span></label>` : ""}
           <button class="btn" style="margin-top:6px" data-a="allthermo">${ed.all ? "Nur Thermostate dieser Art im Bereich zeigen" : "Alle Thermostate zeigen"}</button></div>
-        <div class="v2box">${noStep(this._rtEditorHtml(room))}</div>
+        <div class="v2box"><h3>Raumtemperatur jetzt</h3>${this._rtHtml(r)}<hr style="border:0;border-top:1px solid var(--v2line);margin:10px 0">${noStep(this._rtEditorHtml(room))}</div>
         <div class="v2box">${noStep(this._ctlEditorHtml(room))}</div>
         <div class="v2box"><h3>Luftfeuchte</h3>${this._humHtml(room)}</div></div>`;
     }
@@ -746,6 +748,7 @@ const M = {
       S[t.dataset.k] = t.dataset.num ? (t.value === "" ? "" : Number(t.value)) : t.value; st.esaveErr = ""; this._render(); return true;
     }
     if (a === "v2start") { this._setPref("v2Start", t.value); return true; }
+    if (a === "v2fhide") { this._setPref("v2FHide", t.checked); this._render(); return true; }
     if (a === "v2stabsel") { st.stab = t.value; this._render(); return true; }
     if (!r) return false;
     if (a === "v2deflvl") { this._v2Ed(r).room.default_level = t.value; this._render(); return true; }
@@ -834,11 +837,12 @@ const M = {
     if (!F) return `<div class="soon">Abläufe werden geladen …</div>`;
     if (st.flow && (st.flow === "__new" ? this._fedit && this._fedit.v2 : F.items.some((x) => x.id === st.flow))) return this._v2Flow(narrow);
     st.flow = null;
-    const items = F.items, plans = items.filter((x) => x.type === "plan"), reacts = items.filter((x) => x.type === "react");
+    const hideIdle = this._pref("v2FHide", false), shown = (x) => !hideIdle || (x.enabled && !x.wait);
+    const items = F.items, plans = items.filter((x) => x.type === "plan" && shown(x)), reacts = items.filter((x) => x.type === "react" && shown(x));
     const lay = `<span class="vseg"><button data-a="v2lay" data-v="tiles" class="${st.lay === "tiles" ? "on" : ""}">▦ Kacheln</button><button data-a="v2lay" data-v="rows" class="${st.lay === "rows" ? "on" : ""}">☰ Zeilen</button></span>`;
     const list = (arr) => arr.length ? (st.lay === "tiles" ? `<div class="tiles">${arr.map((x) => this._v2FTile(x)).join("")}</div>` : `<div class="rows">${arr.map((x) => this._v2FRow(x)).join("")}</div>`) : `<div class="none">keine</div>`;
     const order = st.forder ? `<div class="panel"><b>Reihenfolge</b> <span class="vhint">Fallen zwei Schaltpunkte auf dieselbe Minute, gilt der obere Ablauf.</span>
-      ${items.map((x, i) => `<div class="mrow" style="cursor:default"><span class="d">${esc(x.icon || "")} <b>${esc(x.name)}</b></span><button class="vbtn" data-a="fmove" data-v="${esc(x.id)}" data-d="-1" ${i ? "" : "disabled"} aria-label="nach oben">↑</button><button class="vbtn" data-a="fmove" data-v="${esc(x.id)}" data-d="1" ${i < items.length - 1 ? "" : "disabled"} aria-label="nach unten">↓</button></div>`).join("")}</div>` : "";
+      ${F.items.map((x, i) => `<div class="mrow" style="cursor:default"><span class="d">${esc(x.icon || "")} <b>${esc(x.name)}</b></span><button class="vbtn" data-a="fmove" data-v="${esc(x.id)}" data-d="-1" ${i ? "" : "disabled"} aria-label="nach oben">↑</button><button class="vbtn" data-a="fmove" data-v="${esc(x.id)}" data-d="1" ${i < F.items.length - 1 ? "" : "disabled"} aria-label="nach unten">↓</button></div>`).join("")}</div>` : "";
     // Seitenleiste „Heute“: alle Schaltpunkte von heute, vergangene mit ✓/✗ aus dem Protokoll
     const day = this._v2Today(), nowM = this._nowMin(), mid = new Date(this._data.now); mid.setHours(0, 0, 0, 0);
     const today = plans.filter((x) => x.enabled && !x.wait).flatMap((x) => ((x.week_marks || [])[day] || []).filter((k) => !k.guard).map((k) => {
@@ -848,7 +852,7 @@ const M = {
     })).sort((a, b) => a.m - b.m);
     const side = `<div><div class="next"><h3>Heute</h3>${today.map((t) => `<div class="nx" style="${t.past ? "opacity:.55" : ""}"><b>${esc(minHm(t.m))}</b><span>${esc(t.x.icon || "")} ${esc(t.x.name)}<small>${esc(this._v2ActIco(t.k.a))} ${esc((this._data.flows.meta.action_names || {})[t.k.a] || t.k.a)}${t.k.sun ? " · nach Sonne" : ""}${t.past ? (t.ok === false ? " · ✗" : t.ok ? " · ✓" : "") : ""}</small></span></div>`).join("") || `<div class="none">heute keine Schaltpunkte</div>`}</div></div>`;
     return `<div class="hgrid"><div>
-      <div class="hfil">${this._admin ? `<button class="vbtn ${st.forder ? "on" : ""}" data-a="v2forder">↕ Reihenfolge</button><button class="vbtn" data-a="fnew">+ Ablauf</button>` : ""}<span class="sp"></span>${lay}</div>${order}
+      <div class="hfil">${this._admin ? `<button class="vbtn ${st.forder ? "on" : ""}" data-a="v2forder">↕ Reihenfolge</button><button class="vbtn" data-a="fnew">+ Ablauf</button>` : ""}<label class="fsw" style="margin:0 8px"><input type="checkbox" data-a="v2fhide" ${hideIdle ? "checked" : ""}> ruhende ausblenden</label><span class="sp"></span>${lay}</div>${order}
       <div class="floor"><b>Zeitpläne</b> ${plans.length} · ${plans.filter((x) => x.enabled && !x.wait).length} gelten gerade</div>${list(plans)}
       <div class="floor"><b>Reaktionen</b> ${reacts.length}</div>${list(reacts)}
       <p class="vhint">Symbol antippen = von Hand schalten. Von Hand geschaltet gilt bis zum nächsten Schaltpunkt.</p></div>${narrow ? "" : side}</div>`;
@@ -879,7 +883,7 @@ const M = {
   _v2Flow(narrow) {
     const st = this._v2State(), F = this._data.flows, isNew = st.flow === "__new";
     const it = isNew ? this._fedit.flow : F.items.find((x) => x.id === st.flow);
-    const ed = isNew ? this._fedit : this._v2FEd(it), f = ed.flow, plan = f.type === "plan";
+    const ed = isNew ? this._fedit : this._admin ? this._v2FEd(it) : { flow: it }, f = ed.flow, plan = f.type === "plan";
     const tabs = [["when", plan ? "Wann" : "Auslöser & Schritte"], ...(plan ? [["dev", "Geräte"]] : []), ["more", "Mehr"]];
     if (!tabs.some(([k]) => k === st.ftab)) st.ftab = "when";
     const nav = `<div class="fl">ZEITPLÄNE</div>${F.items.filter((x) => x.type === "plan").map((x) => this._v2FNav(x)).join("")}<div class="fl">REAKTIONEN</div>${F.items.filter((x) => x.type === "react").map((x) => this._v2FNav(x)).join("")}`;
@@ -889,8 +893,8 @@ const M = {
     const band = !isNew && plan ? this._v2FBand(it, narrow) : "";
     const dirty = this._v2FDirty(), err = st.fsaveErr || ed.error || "";
     return `<div class="rgrid"><nav class="rlist" aria-label="Abläufe">${nav}</nav><div>${head}${band}
-      <div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2ftab" data-v="${k}" class="${st.ftab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      ${this._datalists()}${this._v2FTab(it, f, st.ftab)}
+      ${this._admin ? `<div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2ftab" data-v="${k}" class="${st.ftab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      ${this._datalists()}${this._v2FTab(it, f, st.ftab)}` : `<p class="vhint">Abläufe ändern nur Administratoren. Von Hand schalten geht über „Bedienen“.</p>`}
       ${dirty ? `<div class="save"><b>${isNew ? "Neu – noch nicht gespeichert" : "Geändert"}</b>${err ? `<span class="err">${esc(err)}</span>` : ""}<span class="sp"></span><button class="vbtn" data-a="v2fundo">Verwerfen</button><button class="vbtn pri" data-a="v2fsave">Speichern</button></div>` : ""}</div></div>`;
   },
   _v2FNav(x) {
