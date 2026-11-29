@@ -93,6 +93,10 @@ const CSS = `
   .v2 .v2set{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
   .v2 .v2box{border:1px solid var(--v2line);border-radius:12px;padding:10px 12px;min-width:0}.v2 .v2box h3{margin:0 0 8px;font-size:15px}
   .v2 .v2box h3.step{margin:0 0 8px;font-size:15px}.v2 .v2box h3.step b{display:none}.v2 .v2set > .sec{border:1px solid var(--v2line);border-radius:12px;padding:10px 12px;margin:0;grid-column:1/-1}
+  .v2 .vbtn.on{background:rgba(3,169,244,.14);border-color:var(--primary-color);color:var(--primary-color)}
+  .v2 .house.isprev{outline:2px dashed #1976d2;outline-offset:2px}.v2 .tag.v{background:#1976d2;color:#fff}
+  .v2 .mini s.pv{background:#1976d2;width:2px;z-index:2}
+  .v2 .panel.v2prev .ovtime,.v2 .panel.v2modes .modes{margin:0}
   .v2.narrow .rgrid{grid-template-columns:1fr}.v2.narrow .rlist{display:none}.v2.narrow .pdt{grid-template-columns:78px minmax(0,1fr)}
 `;
 
@@ -174,14 +178,20 @@ const M = {
 
   // ---------------------------------------------------------------- Haus
   _v2Title() {
-    const m = this._data.modes;
+    const m = this._data.modes, a = this._v2Prev() ? this._assumeReq() : {};
+    // Vorschau mit „angenommen“: Titel nach den angenommenen Modi (Rest wie jetzt)
+    if (a.vacation && /unterwegs/i.test(a.vacation)) return ["🧳", `${a.vacation} (angenommen)`];
+    if (a.event === "Party") return ["🎉", "Party (angenommen)"];
+    if (a.vacation && /zu Hause/i.test(a.vacation)) return ["🏡", "Urlaub zu Hause – Sonntagsplan (angenommen)"];
+    if (a.holiday === "1") return ["🎈", "Feiertag – Sonntagsplan (angenommen)"];
+    if (a.season && !/winter/i.test(a.season)) return ["☀️", `${a.season} (angenommen)`];
     if (!m.heating_season && !m.cooling_season) return ["☀️", `Heizung aus (${m.season})`];
     if (m.cooling_season) return m.away ? ["🧳", "Urlaub – Klima aus"] : ["❄️", "Kühlen nach Plan"];
     if (m.away) return ["🧳", m.vacation || "Urlaub unterwegs"];
     if (m.event === "Party") return ["🎉", "Party"];
     if (m.home_vacation) return ["🏡", "Urlaub zu Hause – Sonntagsplan"];
     if (m.holiday_today) return ["🎈", "Feiertag – Sonntagsplan"];
-    return ["📅", `Normaler Wochenplan · ${m.season}`];
+    return ['<ha-icon icon="mdi:calendar-week" style="--mdc-icon-size:28px;color:var(--primary-color)"></ha-icon>', `Normaler Wochenplan · ${m.season}`];  // 📅 zeigt auf Apple/Android „17. Juli“
   },
 
   _v2House() {
@@ -190,27 +200,57 @@ const M = {
     const now = new Date(d.now);
     const msgs = this._v2Messages(), nMsg = msgs.act.length + msgs.look.length + msgs.tidy.length;
     const melCls = msgs.act.length ? "r" : msgs.look.some((x) => x.c !== "g") ? "o" : nMsg ? "g" : "ok";
-    const heatRooms = d.rooms.filter((r) => (r.climates || []).length), heating = heatRooms.filter((r) => (r.climates || []).some((c) => c.hvac_action === "heating"));
-    const facts = [`<div><small>heizen gerade</small><b>${heating.length} von ${heatRooms.length} Räumen</b></div>`];
+    const prev = this._v2Prev();
+    const heatRooms = d.rooms.filter((r) => (r.climates || []).length), heating = heatRooms.filter((r) => (this._v2V(r) || {}).heat);
+    const facts = [`<div><small>${prev ? "heizen voraussichtlich" : "heizen gerade"}</small><b>${heating.length} von ${heatRooms.length} Räumen</b></div>`];
     if (e.outdoor != null) facts.unshift(`<div><small>außen</small><b>${num(e.outdoor)} °C</b></div>`);
     const mrow = (x) => `<div class="mrow" data-a="${x.a[0]}" data-v="${esc(x.a[1])}"><span class="tag ${x.c}">${esc(x.t)}</span><span class="d"><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span><span>›</span></div>`;
     const panel = st.mel ? `<div class="panel"><h4>JETZT HANDELN</h4>${msgs.act.map(mrow).join("") || `<div class="none">nichts – alles übernimmt seine Werte ✓</div>`}
       <h4>ANSEHEN</h4>${msgs.look.map(mrow).join("") || `<div class="none">nichts</div>`}${msgs.tidy.length ? `<h4>AUFRÄUMEN</h4>${msgs.tidy.map(mrow).join("")}` : ""}</div>` : "";
-    const head = `<div class="house"><span style="font-size:26px">${icon}</span><span class="m"><b>${esc(title)}</b><small>${esc(now.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }))} · ${esc(now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }))}${m.nobody_home ? " · niemand zu Hause" : ""}</small></span>
-      <span class="hbtns"><button class="mel ${melCls}" data-a="v2mel">${nMsg ? `Meldungen ${nMsg} ${st.mel ? "⌃" : "⌄"}` : "✓ alles in Ordnung"}</button></span>
-      <div class="facts">${facts.join("")}</div></div>${panel}`;
+    const pday = new Date(this._tlDay() + "T12:00"), ptime = `${String(Math.floor(this._selMin() / 60)).padStart(2, "0")}:${String(this._selMin() % 60).padStart(2, "0")}`;
+    const asTxt = Object.entries(this._assumeReq()).map(([k, v]) => k === "holiday" ? "Feiertag" : k === "christmas" ? (v === "1" ? "Weihnachten" : "nicht Weihnachten") : k === "presence" ? (v === "away" ? "niemand da" : "jemand da") : v).join(" · ");
+    const sub = prev ? `<span class="tag v">Vorschau ${esc(pday.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }))} ${ptime}</span>${asTxt ? ` · angenommen: ${esc(asTxt)}` : ""}`
+      : `${esc(now.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }))} · ${esc(now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }))}${m.nobody_home ? " · niemand zu Hause" : ""}`;
+    const head = `<div class="house ${prev ? "isprev" : ""}"><span style="font-size:26px">${icon}</span><span class="m"><b>${esc(title)}</b><small>${sub}</small></span>
+      <span class="hbtns"><button class="vbtn ${st.modes ? "on" : ""}" data-a="v2modes" aria-expanded="${!!st.modes}">Modi ${st.modes ? "▴" : "▾"}</button><button class="vbtn ${st.prev ? "on" : ""}" data-a="v2prev" aria-expanded="${!!st.prev}">🕐 Vorschau</button><button class="mel ${melCls}" data-a="v2mel">${nMsg ? `Meldungen ${nMsg} ${st.mel ? "⌃" : "⌄"}` : "✓ alles in Ordnung"}</button></span>
+      <div class="facts">${facts.join("")}</div></div>${panel}
+      ${st.modes ? `<div class="panel v2modes">${this._modesHtml()}</div>` : ""}
+      ${st.prev ? `<div class="panel v2prev">${this._ovTimeHtml()}<div class="vhint">Kacheln, Zeilen, „Als Nächstes“ und die Zeitbänder zeigen diesen Zeitpunkt (blaue Linie). Nichts wird geschaltet. Zuklappen = zurück auf jetzt.</div></div>` : ""}`;
     const rooms = d.rooms.filter((r) => (r.climates || []).length);
-    const fil = (r) => st.hf === "all" || (st.hf === "heat" && (r.climates || []).some((c) => c.hvac_action === "heating")) || (st.hf === "hand" && r.manual) || (st.hf === "msg" && this._v2RoomTag(r));
+    const fil = (r) => st.hf === "all" || (st.hf === "heat" && (this._v2V(r) || {}).heat) || (st.hf === "hand" && (this._v2V(r) || {}).manual) || (st.hf === "msg" && this._v2RoomTag(r));
     const lay = `<span class="vseg"><button data-a="v2lay" data-v="tiles" class="${st.lay === "tiles" ? "on" : ""}">▦ Kacheln</button><button data-a="v2lay" data-v="rows" class="${st.lay === "rows" ? "on" : ""}">☰ Zeilen</button></span>`;
     const fbar = `<div class="frow hfil">${[["all", "Alle"], ["heat", "heizen"], ["hand", "von Hand"], ["msg", "mit Meldung"]].map(([k, l]) => `<button class="vpill ${st.hf === k ? "on" : ""}" data-a="v2hf" data-v="${k}">${l}</button>`).join("")}<span class="sp"></span>${lay}</div>`;
-    const ds = this._v2Day(isoDate(now));
+    const ds = prev ? this._v2PrevDs().ds : this._v2Day(isoDate(now));
     const groups = this._grouped(rooms.filter(fil)).map((g) => {
-      const k = g.name || "Räume", closed = st.fold.has(k), heat = g.rooms.filter((r) => (r.climates || []).some((c) => c.hvac_action === "heating")).length;
+      const k = g.name || "Räume", closed = st.fold.has(k), heat = g.rooms.filter((r) => (this._v2V(r) || {}).heat).length;
       const items = g.rooms.map((r) => st.lay === "tiles" ? this._v2Tile(r, ds) : this._v2Row(r, ds)).join("");
-      return `<button class="fbtn" data-a="v2fold" data-v="${esc(k)}" aria-expanded="${!closed}"><b>${closed ? "▸" : "▾"} ${esc(k.toUpperCase())}</b>${g.rooms.length} ${g.rooms.length === 1 ? "Raum" : "Räume"} · ${heat} heizen</button>
+      return `<button class="fbtn" data-a="v2fold" data-v="${esc(k)}" aria-expanded="${!closed}"><b>${closed ? "▸" : "▾"} ${esc(k.toUpperCase())}</b>${g.rooms.length} ${g.rooms.length === 1 ? "Raum" : "Räume"} · ${heat} ${prev ? "heizen voraussichtlich" : "heizen"}</button>
         ${closed ? "" : st.lay === "tiles" ? `<div class="tiles">${items}</div>` : `<div class="rows">${items}</div>`}`;
     }).join("") || `<div class="none">Keine Räume für diesen Filter.</div>`;
     return head + `<div class="hgrid"><div>${fbar}${groups}</div>${this._v2Next(ds)}</div>`;
+  },
+
+  /** Vorschau aktiv? (Fenster offen und nicht „jetzt wie immer“) */
+  _v2Prev() { return !!(this._v2State().prev && !this._atNow()); },
+  /** day_states für den Vorschau-Tag (mit „angenommen“) und Viertelstunde. */
+  _v2PrevDs() { return { ds: this._v2Day(this._tlDay(), this._assumeReq()), q: Math.floor(this._selMin() / 15) }; },
+  /** Werte eines Raums für Kachel/Zeile: jetzt aus den Raumdaten, in der Vorschau aus day_states. null = Vorschau lädt noch. */
+  _v2V(r) {
+    const c = r.climate || {}, res = r.result || {}, names = this._data.level_names || {};
+    if (!this._v2Prev()) {
+      return { ist: c.current_temperature, temp: res.temperature, off: res.hvac_mode === "off", lvl: res.hvac_mode === "off" ? "aus" : r.manual ? "hand" : (res.level || "aus"),
+        lvlName: res.hvac_mode === "off" ? "aus" : r.manual ? "Hand" : (res.level_name || res.level), until: res.until, nextName: res.next_level_name,
+        heat: (r.climates || []).some((x) => x.hvac_action === "heating"), ico: this._v2Ico(r), manual: r.manual, rule: res.rule, reason: res.reason };
+    }
+    const { ds, q } = this._v2PrevDs();
+    if (!ds || !ds.slots) return null;
+    const idx = ds.rooms.filter((x) => !x.paused).findIndex((x) => x.id === r.id), sl = idx >= 0 && ds.slots[q] ? ds.slots[q].r[idx] : null;
+    if (!sl) return null;
+    const [level, temp, hvac, nextAt, nextLvl, , manual, reason] = sl, off = hvac === "off";
+    // voraussichtlich heizen: Soll über Ist (Symbol-Regel: nur Heizzustand)
+    const heat = !off && temp != null && c.current_temperature != null && temp > c.current_temperature + 0.2;
+    return { ist: c.current_temperature, temp, off, lvl: off ? "aus" : manual ? "hand" : level, lvlName: off ? "aus" : manual ? "Hand" : (names[level] || level),
+      until: nextAt, nextName: nextLvl ? (names[nextLvl] || nextLvl) : null, heat, ico: off ? "⏻" : heat ? "🔥" : "💤", manual: manual ? r.manual : null, rule: null, reason, prev: true };
   },
 
   /** Symbol = Heizzustand (nie Stufe). */
@@ -221,18 +261,19 @@ const M = {
     if ((r.climates || []).some((x) => x.hvac_action === "heating")) return "🔥";
     return "💤";
   },
-  _v2Lvl(r) {
-    const res = r.result || {}, lvl = res.hvac_mode === "off" ? "aus" : r.manual ? "hand" : (res.level || "aus");
+  _v2Lvl(r, v) {
+    v = v || this._v2V(r) || {};
     const COLORS = this.constructor.__hrColors || {};
-    return `<span class="lvl" style="background:${COLORS[lvl] || "#888"}">${esc(res.hvac_mode === "off" ? "aus" : r.manual ? "Hand" : (res.level_name || lvl))}</span>`;
+    return `<span class="lvl" style="background:${COLORS[v.lvl] || "#888"}">${esc(v.lvlName || "–")}</span>`;
   },
-  _v2Why(r, short) {
-    const res = r.result || {};
-    if (r.manual) return `<span class="tag h">✋ von Hand bis ${esc(hm(r.manual.until))}<button class="hx" data-a="clear" data-v="${esc(r.id)}" title="Zurück zum Plan" aria-label="Zurück zum Plan">✕</button></span>`;
-    const plan = !res.rule || res.rule === "plan";
-    const reason = plan ? "" : `${res.reason || ""} · `;
-    if (!res.until) return `<span class="why">${esc(reason.replace(/ · $/, ""))}</span>`;
-    return `<span class="why">${esc(reason)}bis ${esc(hm(res.until))}${res.next_level_name ? `${short ? " →" : ", dann"} ${esc(res.next_level_name)}` : ""}</span>`;
+  _v2Why(r, short, v) {
+    v = v || this._v2V(r) || {};
+    if (v.manual && !v.prev) return `<span class="tag h">✋ von Hand bis ${esc(hm(r.manual.until))}<button class="hx" data-a="clear" data-v="${esc(r.id)}" title="Zurück zum Plan" aria-label="Zurück zum Plan">✕</button></span>`;
+    if (v.manual) return `<span class="tag h">✋ von Hand bis ${esc(hm(r.manual.until))}</span>`;
+    const plan = v.prev || !v.rule || v.rule === "plan";
+    const reason = plan ? "" : `${v.reason || ""} · `;
+    if (!v.until) return `<span class="why">${esc(reason.replace(/ · $/, ""))}</span>`;
+    return `<span class="why">${esc(reason)}bis ${esc(hm(v.until))}${v.nextName ? `${short ? " →" : ", dann"} ${esc(v.nextName)}` : ""}</span>`;
   },
   /** Tagesband 0–24 Uhr aus day_states (Stufe je Viertelstunde) + Strich „jetzt“. */
   _v2Mini(r, ds) {
@@ -247,43 +288,45 @@ const M = {
       }
     }
     const n = new Date(this._data.now), pos = (n.getHours() * 60 + n.getMinutes()) / 1440 * 100;
-    return `<div class="mini">${out}<s style="left:${pos}%"></s></div>`;
+    const pv = this._v2Prev() ? `<s class="pv" style="left:${this._selMin() / 1440 * 100}%"></s>` : "";
+    return `<div class="mini">${out}${this._v2Prev() && this._tlDay() !== isoDate(n) ? "" : `<s style="left:${pos}%"></s>`}${pv}</div>`;
   },
   _v2Tile(r, ds) {
-    const c = r.climate || {}, res = r.result || {}, tag = this._v2RoomTag(r);
+    const v = this._v2V(r) || { lvl: "aus", lvlName: "…" }, tag = this._v2RoomTag(r);
     return `<div class="tile" role="button" tabindex="0" data-a="v2room" data-v="${esc(r.id)}">
-      <span class="h"><button class="cico" data-a="ctl" data-v="${esc(r.id)}" title="Bedienen" aria-label="${esc(r.name)} bedienen">${this._v2Ico(r)}</button><b>${esc(r.name)}</b><span class="sp"></span>${tag ? `<span class="tag ${tag[0]}" title="${esc(tag[2])}">${esc(tag[1])}</span>` : ""}</span>
-      <span class="t"><span class="ist">${num(c.current_temperature)} °</span><span class="soll">→ ${res.hvac_mode === "off" ? "aus" : `${num(res.temperature)} °`}</span>${this._v2Lvl(r)}</span>
-      ${this._v2Why(r, false)}${this._v2Mini(r, ds)}
+      <span class="h"><button class="cico" data-a="ctl" data-v="${esc(r.id)}" title="Bedienen" aria-label="${esc(r.name)} bedienen">${v.ico || "…"}</button><b>${esc(r.name)}</b><span class="sp"></span>${tag ? `<span class="tag ${tag[0]}" title="${esc(tag[2])}">${esc(tag[1])}</span>` : ""}</span>
+      <span class="t"><span class="ist">${num(v.ist)} °</span><span class="soll">→ ${v.off ? "aus" : `${num(v.temp)} °`}</span>${this._v2Lvl(r, v)}</span>
+      ${this._v2Why(r, false, v)}${this._v2Mini(r, ds)}
       <span class="f"><span>${r.humidity && r.humidity.value != null ? `💧 ${num(r.humidity.value, 0)} %` : ""}</span><span></span></span></div>`;
   },
   _v2Row(r, ds) {
-    const c = r.climate || {}, res = r.result || {}, tag = this._v2RoomTag(r);
-    return `<div class="rv" role="button" tabindex="0" data-a="v2room" data-v="${esc(r.id)}"><button class="cico" data-a="ctl" data-v="${esc(r.id)}" title="Bedienen" aria-label="${esc(r.name)} bedienen">${this._v2Ico(r)}</button>
+    const v = this._v2V(r) || { lvl: "aus", lvlName: "…" }, tag = this._v2RoomTag(r);
+    return `<div class="rv" role="button" tabindex="0" data-a="v2room" data-v="${esc(r.id)}"><button class="cico" data-a="ctl" data-v="${esc(r.id)}" title="Bedienen" aria-label="${esc(r.name)} bedienen">${v.ico || "…"}</button>
       <span><b>${esc(r.name)}</b>${tag ? ` <span class="tag ${tag[0]}" title="${esc(tag[2])}">${esc(tag[1])}</span>` : ""}</span>
-      <span class="v">${num(c.current_temperature)} °</span><span class="v s">${res.hvac_mode === "off" ? "aus" : `${num(res.temperature)} °`}</span>
-      <span class="w">${this._v2Lvl(r)}${this._v2Why(r, true)}</span>${this._v2Mini(r, ds)}</div>`;
+      <span class="v">${num(v.ist)} °</span><span class="v s">${v.off ? "aus" : `${num(v.temp)} °`}</span>
+      <span class="w">${this._v2Lvl(r, v)}${this._v2Why(r, true, v)}</span>${this._v2Mini(r, ds)}</div>`;
   },
   /** „Als Nächstes“: Wechsel der Räume ab jetzt (aus den Raumdaten), gruppiert nach Uhrzeit. */
   _v2Next() {
     const d = this._data, grp = {};
-    for (const r of d.rooms) {
-      const res = r.result || {};
-      if (!res.until || !res.next_level_name || res.hvac_mode === "off") continue;
-      const k = `${res.until}|${res.next_level_name}`;
-      (grp[k] = grp[k] || { at: res.until, lvl: res.next_level_name, n: [] }).n.push(r.name);
+    for (const r of d.rooms.filter((x) => (x.climates || []).length)) {
+      const v = this._v2V(r);
+      if (!v || !v.until || !v.nextName || v.off) continue;
+      const k = `${v.until}|${v.nextName}`;
+      (grp[k] = grp[k] || { at: v.until, lvl: v.nextName, n: [] }).n.push(r.name);
     }
     const items = Object.values(grp).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, 6);
-    return `<div><div class="next"><h3>Als Nächstes</h3>${items.map((x) => `<div class="nx"><b>${esc(hm(x.at))}</b><span>${esc(x.n.join(", "))}<small>→ ${esc(x.lvl)}</small></span></div>`).join("") || `<div class="none">heute keine Wechsel mehr</div>`}</div></div>`;
+    const day = (iso) => { const x = new Date(iso), t = new Date(d.now); t.setHours(0, 0, 0, 0); const o = Math.round((new Date(x).setHours(0, 0, 0, 0) - t) / 864e5); return o === 0 ? "" : o === 1 ? "morgen " : x.toLocaleDateString("de-DE", { weekday: "short" }) + " "; };
+    return `<div><div class="next"><h3>Als Nächstes${this._v2Prev() ? " (Vorschau)" : ""}</h3>${items.map((x) => `<div class="nx"><b>${esc(day(x.at))}${esc(hm(x.at))}</b><span>${esc(x.n.join(", "))}<small>→ ${esc(x.lvl)}</small></span></div>`).join("") || `<div class="none">keine Wechsel in Sicht</div>`}</div></div>`;
   },
 
   /** day_states eines Tages (Cache); lädt im Hintergrund und zeichnet danach neu. */
-  _v2Day(day) {
-    const st = this._v2State(), key = day;
+  _v2Day(day, assume) {
+    const st = this._v2State(), as = assume && Object.keys(assume).length ? assume : null, key = as ? `${day}|${JSON.stringify(as)}` : day;
     if (st.days[key] && Date.now() - st.days[key].at < 300000) return st.days[key].ds;
     if (!st.days[key] || !st.days[key].loading) {
       st.days[key] = { ...(st.days[key] || {}), loading: true };
-      this._ws({ type: "home_rhythm/day_states", date: day }).then((ds) => { st.days[key] = { ds, at: Date.now() }; this._render(); },
+      this._ws({ type: "home_rhythm/day_states", date: day, ...(as ? { assume: as } : {}) }).then((ds) => { st.days[key] = { ds, at: Date.now() }; this._render(); },
         () => { st.days[key] = { ds: null, at: Date.now() }; });
     }
     return st.days[key].ds || null;
@@ -467,7 +510,9 @@ const M = {
       const seg = (dr.schedule[st.sel.dt] || [])[st.sel.i];
       if (seg) for (let off = -2; off <= 2; off++) {
         const day = new Date(now); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + off);
-        if (this._v2DayType(day) !== st.sel.dt) continue;
+        const dsd = this._v2Day(isoDate(day));  // Tagesart wie der Plan: Feiertag/kein Werktag → So/Feiertag
+        const dtype = dsd && (dsd.holiday || (dsd.workday === false && day.getDay() >= 1 && day.getDay() <= 5)) ? "so" : this._v2DayType(day);
+        if (dtype !== st.sel.dt) continue;
         const [ah, am] = seg[0].split(":").map(Number), [bh, bm] = seg[1].split(":").map(Number);
         const a = Math.max(lo, day.getTime() + (ah * 60 + am) * 60e3), b = Math.min(hi, day.getTime() + (bh * 60 + bm) * 60e3);
         if (b > a) g.push(`<rect x="${x(a)}" y="${top + 1}" width="${x(b) - x(a)}" height="${chartH - 2}" fill="none" stroke="var(--primary-text-color)" stroke-width="2" stroke-dasharray="5 4"/>`);
@@ -495,6 +540,10 @@ const M = {
       const dt = new Date(t), dayOff = Math.round((new Date(dt).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5);
       const lab = `${!narrow && dt.getHours() === 0 ? (dayOff < 0 ? "gestern " : dayOff > 0 ? "morgen " : "") : ""}${String(dt.getHours()).padStart(2, "0")}:00`;
       g.push(`<text x="${x(t).toFixed(1)}" y="${axY}" font-size="11" text-anchor="middle" fill="var(--v2sub)">${lab}</text>`);
+    }
+    if (this._v2Prev()) {
+      const pv = new Date(`${this._tlDay()}T00:00:00`).getTime() + this._selMin() * 60e3;
+      if (pv > lo && pv < hi) g.push(`<line x1="${x(pv)}" x2="${x(pv)}" y1="${top}" y2="${axY - 12}" stroke="#1976d2" stroke-width="2" stroke-dasharray="4 3"/><text x="${x(pv) + 4}" y="${top + 10}" font-size="11" fill="#1976d2">Vorschau</text>`);
     }
     g.push(`<line x1="${x(nowMs)}" x2="${x(nowMs)}" y1="${top}" y2="${axY - 12}" stroke="var(--v2err)" stroke-width="2"/><text x="${x(nowMs)}" y="${axY}" font-size="11" font-weight="600" text-anchor="middle" fill="var(--v2err)">jetzt</text>`);
     const e = st.ev && st.ev.room === r.id ? st.ev : null;
@@ -618,6 +667,11 @@ const M = {
     const st = this._v2State();
     switch (a) {
       case "v2tab": if (v !== "rooms" && !this._v2Leave()) return true; st.tab = v; st.mel = false; this._render(); return true;
+      case "v2modes": st.modes = !st.modes; this._render(); return true;
+      case "v2prev":
+        st.prev = !st.prev;
+        if (!st.prev) { this._tlDate = null; this._tlMin = null; this._assume = {}; }  // zuklappen = zurück auf jetzt
+        this._render(); return true;
       case "v2mel": st.mel = !st.mel; this._render(); return true;
       case "v2hf": st.hf = v; this._render(); return true;
       case "v2lay": st.lay = v; this._setPref("v2Lay", v); this._render(); return true;

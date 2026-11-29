@@ -180,3 +180,31 @@ async def test_room_settings_tabs(state, server):
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
+
+
+async def test_house_modes_and_preview(state, server):
+    """Haus: „Modi ▾“ zeigt die Hausmodi; „🕐 Vorschau“ rechnet mit day_states + angenommen; Zuklappen = zurück auf jetzt."""
+    snap, _a = state
+    pg = await _open(server)
+    try:
+        await pg.evaluate(MOCK, snap)
+        await _until(pg, "Als Nächstes")
+        await pg.evaluate("q('[data-a=v2modes]').click()")
+        t = await _until(pg, "Ereignis")
+        assert "Jahreszeit" in t and "Anlass" in t
+        await pg.evaluate("q('[data-a=v2prev]').click()")
+        await _until(pg, "Angenommen")
+        await pg.evaluate("q('[data-a=tlstep][data-v=\"60\"]').click()")
+        await asyncio.sleep(0.2)
+        await pg.evaluate("q('[data-a=assume][data-k=holiday][data-v=\"1\"]').click()")
+        t = await _until(pg, "Feiertag – Sonntagsplan (angenommen)")
+        assert "Als Nächstes (Vorschau)" in t and "heizen voraussichtlich" in t
+        sent = await pg.evaluate("SENT")
+        assert any(m["type"] == "home_rhythm/day_states" and (m.get("assume") or {}).get("holiday") == "1" for m in sent)
+        assert await pg.evaluate("document.getElementById('c').shadowRoot.querySelectorAll('.mini s.pv').length") > 0
+        await pg.evaluate("q('[data-a=v2prev]').click()")
+        t = await _until(pg, "Als Nächstes")
+        assert "(angenommen)" not in t and await pg.evaluate("!q('.v2 .house .tag.v')")
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)
