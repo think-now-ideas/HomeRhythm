@@ -906,7 +906,7 @@
       if (first) { this._init(); return; }
       for (const el of Object.values(this._histCache || {})) if (!el._svg) el.hass = hass;
       // Ist-Werte der Thermostate ändern sich laufend → gedrosselt neu laden (einmal für alle Karten der Seite).
-      if ((!this._editor || this._editor.v2) && !this._fedit) hrStore(hass).refreshIfOlder(30000);
+      if ((!this._editor || this._editor.v2) && (!this._fedit || this._fedit.v2)) hrStore(hass).refreshIfOlder(30000);
     }
 
     async _init() {
@@ -1124,7 +1124,7 @@
     _loadV2() {
       if (!V2_LOAD) {
         V2_LOAD = import(new URL(`home-rhythm-v2.js?v=${VERSION}`, SCRIPT_URL).href)
-          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION, RT_KINDS, RT_KIND_HINT, MANUAL_MODES }); window.dispatchEvent(new Event("home-rhythm-v2")); })
+          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION, RT_KINDS, RT_KIND_HINT, MANUAL_MODES, SCOL, ACT_ICON }); window.dispatchEvent(new Event("home-rhythm-v2")); })
           .catch((e) => { console.error("HomeRhythm: UI v2 nicht geladen", e); V2_LOAD = Promise.reject(e); window.dispatchEvent(new Event("home-rhythm-v2-failed")); });
       }
       if (!this._v2Listen) {
@@ -1151,7 +1151,7 @@
       }
       // 0.10.0: UI v2 (eigene Datei, nachgeladen). Bis sie da ist: kurzer Hinweis; scheitert das Laden: UI v1.
       if (this._uiVersion() === "v2" && !this._v2Failed) {
-        if (HomeRhythmCard.prototype._v2Html) { main.innerHTML = this._v2Html(null, { WORDMARK, LOGO, COLORS, VERSION }); return; }
+        if (HomeRhythmCard.prototype._v2Html) { main.innerHTML = this._v2Html(null, { WORDMARK, LOGO, COLORS, VERSION }); if (this._v2After) this._v2After(); return; }
         this._loadV2();
         main.innerHTML = `<div class="empty">Lade UI v2 …</div>`;
         return;
@@ -2847,19 +2847,25 @@
 
     _openFlowEditor(flow, isNew) {
       this._pick = null;
+      this._fpick = false;
+      this._fedit = this._flowEditState(flow, isNew);
+      if (this._uiVersion() === "v2" && this._v2EmbedFlow) { this._v2EmbedFlow(); return; }  // 0.10.0: in UI v2 als Seite statt Dialog
+      this._renderFlowEditor();
+      this._flowPreview();
+    }
+
+    /** Ablauf für den Editor vorbereiten (0.10.0 herausgelöst, auch für UI v2). */
+    _flowEditState(flow, isNew) {
       const f = clone(flow);
       f.conds = f.conds && f.conds.items ? f.conds : { op: "and", items: [] };
       if (f.type === "plan") (f.points || []).forEach((p) => { p.conds = p.conds && p.conds.items ? p.conds : { op: "and", items: [] }; });
       ["state", "next", "week", "week_ticks", "week_marks", "day_labels", "wait", "cond_text", "log", "resolved", "unsupported", "point_texts", "overlaps", "skip", "trigger_texts", "step_texts", "run"].forEach((k) => delete f[k]);
-      this._fpick = false;
       if (f.type === "plan") {
         f.mode = f.mode === "simple" ? "simple" : "advanced";
         if (f.mode === "simple") this._ensureSimple(f);
       }
       // Erweitert, aber aus „Einfach“ unverändert → Weg zurück offen (der Server hat das beim Speichern geprüft)
-      this._fedit = { flow: f, isNew, preview: null, error: null, sim: "now", backPts: f.type === "plan" && f.mode === "advanced" && f.simple ? JSON.stringify(f.points) : null };
-      this._renderFlowEditor();
-      this._flowPreview();
+      return { flow: f, isNew, preview: null, error: null, sim: "now", backPts: f.type === "plan" && f.mode === "advanced" && f.simple ? JSON.stringify(f.points) : null };
     }
 
     _flowPreview() {
@@ -3627,18 +3633,9 @@
       const host = this.shadowRoot.getElementById("dlg");
       if (this._fpick) { host.innerHTML = this._pickerHtml(); return; }
       if (!this._fedit) { host.innerHTML = ""; return; }
+      if (this._fedit.v2) { host.innerHTML = ""; this._render(); return; }  // 0.10.0: eingebettet in UI v2
       const f = this._fedit.flow, meta = this._data.flows.meta, plan = f.type === "plan";
-      const sel = this._data.flows.selectors || {};
-      const usesPos = plan && (f.mode === "simple" ? Object.values((f.simple || {}).rows || {}).some((r) => r.like === "own" && r.open && r.open.position != null && r.open.position !== "") : f.points.some((p) => p.action === "position"));
-      const devTags = plan ? `<div class="tagrow">${(f.selectors || []).map((s, j) => `<span class="tag dyn">🏷️ ${esc(this._selectorName(s))}<button data-a="fseldel" data-j="${j}" aria-label="entfernen">×</button></span>`).join("")}
-          ${(f.devices || []).map((e, j) => `<span class="tag">${esc(this._entName(e))}${(f.devices || []).filter((x) => this._entName(x) === this._entName(e)).length > 1 ? ` <small>${esc(e)}</small>` : ""}${usesPos ? ` <small>eigene Pos.</small><input class="inp mini-in" type="number" min="0" max="100" data-a="fovr" data-v="${esc(e)}" value="${esc(((f.overrides || {})[e] || {}).position ?? "")}" placeholder="–">` : ""}<button data-a="fentdel" data-f="devices" data-j="${j}" aria-label="entfernen">×</button></span>`).join("")}</div>
-        <div class="btnrow" style="margin-top:8px"><div class="grow">${this._entPickHtml("dev", f.kind === "cover" ? "Rollladen suchen – Name oder Raum" : "Licht, Steckdose, Schalter suchen – Name oder Raum")}</div>
-          <select class="inp" data-a="fseladd"><option value="">+ Bereich / Etage / Label …</option>
-            ${[["area", "Bereich"], ["floor", "Etage"], ["label", "Label"]].map(([by, n]) => (sel[by] || []).length ? `<optgroup label="${n}">${sel[by].map((x) => `<option value="${by}|${esc(x.id)}">${esc(x.name)}</option>`).join("")}</optgroup>` : "").join("")}</select></div>` : "";
-      const fsum = plan ? this._foldSummaries(f) : {};
-      const nativeBox = `<div class="acbox native"><label class="nat"><input type="checkbox" data-a="ffield" data-f="native" ${f.native ? "checked" : ""}> <b>Auch als Automation in Home Assistant anlegen</b></label>
-            <div class="hint">${f.native ? "Home Assistant führt den Ablauf aus (automations.yaml, ID home_rhythm_…) – er läuft auch, wenn HomeRhythm aus ist, und erscheint in den HA-Ablaufverfolgungen. Bitte nur hier bearbeiten. Vor dem ersten Schreiben legt HomeRhythm eine Sicherung der Datei an."
-              : "Aus (Standard): HomeRhythm führt den Ablauf selbst aus – mit Protokoll, Überspringen, Nachprüfen und Vorschau."}</div></div>`;
+      const P = this._flowParts(), fsum = P.fsum;
       host.innerHTML = `<div class="ov" data-a="fovclick"><div class="dlg" role="dialog" aria-modal="true">
         <header><h2>${this._fedit.isNew ? (plan ? "Neuer Zeitplan" : "Neue Reaktion") : esc(f.name)}</h2><button class="x" data-a="fclose" aria-label="Schließen">✕</button></header>
         ${this._datalists()}
@@ -3649,7 +3646,7 @@
             ${plan ? `<label>Art<select class="inp" data-a="ffield" data-f="kind">${Object.entries(meta.kinds).map(([k, n]) => `<option value="${k}" ${f.kind === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : `<span></span>`}
           </div>
           ${plan ? `<div class="foldall"><button class="linkbtn" data-a="ffoldall" data-v="open">alle aufklappen</button><button class="linkbtn" data-a="ffoldall" data-v="close">alle zuklappen</button></div>
-            ${this._fold("dev", "Geräte", "einzeln oder automatisch über Bereich / Etage / Label", fsum.dev, `<div class="acbox">${devTags}</div>`)}
+            ${this._fold("dev", "Geräte", "einzeln oder automatisch über Bereich / Etage / Label", fsum.dev, `<div class="acbox">${P.devTags}</div>`)}
             ${this._fold("times", f.mode === "simple" ? "Zeiten je Tagesart" : "Schaltpunkte", "", fsum.times + (f.random ? ` · zufällig ±${f.random} min` : ""), `
               ${f.mode === "simple" ? this._simpleHtml(f) : `<div class="hint" style="margin-bottom:6px">Arbeitstag = Workday-Sensor; Feiertag und „Urlaub zu Hause“ = freier Tag</div>
               ${f.points.map((p, i) => this._pointHtml(p, i, f.kind)).join("")}
@@ -3663,12 +3660,30 @@
           ${plan ? "" : `<div class="blk2 then"><div class="lbl">Dann – der Reihe nach</div>${f.steps.map((s, i) => this._stepHtml(s, i)).join("")}
             <button class="btn sm" data-a="fstepadd">+ Schritt</button>
             <label class="inl" style="margin-top:8px">Erneut ausgelöst, während es läuft: <select class="inp" data-a="ffield" data-f="mode">${Object.entries(meta.react_modes).map(([k, n]) => `<option value="${k}" ${f.mode === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>`}
-          ${plan ? "" : nativeBox}
+          ${plan ? "" : P.nativeBox}
         </div>
-        <div class="rcol">${plan ? `${this._buttonHtml(f)}${nativeBox}` : ""}<div class="sticky" id="fprev">${this._flowPreviewHtml()}</div></div></div>
+        <div class="rcol">${plan ? `${this._buttonHtml(f)}${P.nativeBox}` : ""}<div class="sticky" id="fprev">${this._flowPreviewHtml()}</div></div></div>
         <footer>${this._fedit.isNew ? "" : `<button class="btn warn" data-a="fdel">Löschen</button>`}<span class="sp"></span>
           <button class="btn" data-a="fclose">Abbrechen</button><button class="btn pri" data-a="fsave">Speichern</button></footer>
       </div></div>`;
+    }
+
+
+    /** Bausteine des Ablauf-Editors (0.10.0 herausgelöst – UI v1 im Dialog, UI v2 in Reitern). */
+    _flowParts() {
+      const f = this._fedit.flow, meta = this._data.flows.meta, plan = f.type === "plan";
+      const sel = this._data.flows.selectors || {};
+      const usesPos = plan && (f.mode === "simple" ? Object.values((f.simple || {}).rows || {}).some((r) => r.like === "own" && r.open && r.open.position != null && r.open.position !== "") : f.points.some((p) => p.action === "position"));
+      const devTags = plan ? `<div class="tagrow">${(f.selectors || []).map((s, j) => `<span class="tag dyn">🏷️ ${esc(this._selectorName(s))}<button data-a="fseldel" data-j="${j}" aria-label="entfernen">×</button></span>`).join("")}
+          ${(f.devices || []).map((e, j) => `<span class="tag">${esc(this._entName(e))}${(f.devices || []).filter((x) => this._entName(x) === this._entName(e)).length > 1 ? ` <small>${esc(e)}</small>` : ""}${usesPos ? ` <small>eigene Pos.</small><input class="inp mini-in" type="number" min="0" max="100" data-a="fovr" data-v="${esc(e)}" value="${esc(((f.overrides || {})[e] || {}).position ?? "")}" placeholder="–">` : ""}<button data-a="fentdel" data-f="devices" data-j="${j}" aria-label="entfernen">×</button></span>`).join("")}</div>
+        <div class="btnrow" style="margin-top:8px"><div class="grow">${this._entPickHtml("dev", f.kind === "cover" ? "Rollladen suchen – Name oder Raum" : "Licht, Steckdose, Schalter suchen – Name oder Raum")}</div>
+          <select class="inp" data-a="fseladd"><option value="">+ Bereich / Etage / Label …</option>
+            ${[["area", "Bereich"], ["floor", "Etage"], ["label", "Label"]].map(([by, n]) => (sel[by] || []).length ? `<optgroup label="${n}">${sel[by].map((x) => `<option value="${by}|${esc(x.id)}">${esc(x.name)}</option>`).join("")}</optgroup>` : "").join("")}</select></div>` : "";
+      const fsum = plan ? this._foldSummaries(f) : {};
+      const nativeBox = `<div class="acbox native"><label class="nat"><input type="checkbox" data-a="ffield" data-f="native" ${f.native ? "checked" : ""}> <b>Auch als Automation in Home Assistant anlegen</b></label>
+            <div class="hint">${f.native ? "Home Assistant führt den Ablauf aus (automations.yaml, ID home_rhythm_…) – er läuft auch, wenn HomeRhythm aus ist, und erscheint in den HA-Ablaufverfolgungen. Bitte nur hier bearbeiten. Vor dem ersten Schreiben legt HomeRhythm eine Sicherung der Datei an."
+              : "Aus (Standard): HomeRhythm führt den Ablauf selbst aus – mit Protokoll, Überspringen, Nachprüfen und Vorschau."}</div></div>`;
+      return { devTags, nativeBox, fsum, sel, usesPos };
     }
 
     async _saveFlow() {
@@ -4363,7 +4378,7 @@
       const t = e.target.closest("[data-a]");
       if (!t) { if (this._pick && !e.target.closest(".epick")) this._closePick(); return; }
       const a = t.dataset.a, v = t.dataset.v;
-      if (a === "uiset") { if (this._editor && this._editor.v2) this._editor = null; this._setPref("ui", v); this._render(); return; }  // 0.10.0
+      if (a === "uiset") { if (this._editor && this._editor.v2) this._editor = null; if (this._fedit && this._fedit.v2) this._fedit = null; this._setPref("ui", v); this._render(); return; }  // 0.10.0
       if (this._uiVersion() === "v2" && this._v2Click && await this._v2Click(a, v, t, e)) return;
       if (await this._qClick(a, v, t, e)) return;
       if (await this._tdClick(a, v, t, e)) return;

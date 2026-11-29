@@ -100,6 +100,11 @@ const CSS = `
   .v2 .panel.v2prev .ovtime,.v2 .panel.v2modes .modes{margin:0}
   .v2 .gbars{display:flex;align-items:flex-end;gap:2px;height:60px;margin-top:6px}.v2 .gbars i{flex:1;background:#e8833a;border-radius:2px 2px 0 0;min-height:2px}
   .v2 .gax{display:flex;justify-content:space-between;font-size:11px;color:var(--v2sub);margin:2px 0 4px}.v2 .warnc{color:var(--v2org)}
+  .v2 .fmini{display:flex;position:relative;overflow:visible}.v2 .fmini i{display:block;height:100%;position:static;flex:none}
+  .v2 .fmini b.fm{position:absolute;top:-1px;font-size:10px;transform:translateX(-50%);color:var(--primary-text-color)}
+  .v2 .fsw{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--v2sub);margin-left:6px;cursor:pointer}.v2 .fsw input{margin:0}
+  .v2 .tag.ok{background:#e3f3e6;color:#2e7d32}
+  .v2 .v2box .acbox{margin:0}.v2 .v2box h3 .modebar{font-weight:400}
   .v2.narrow .rgrid{grid-template-columns:1fr}.v2.narrow .rlist{display:none}.v2.narrow .pdt{grid-template-columns:78px minmax(0,1fr)}
 `;
 
@@ -108,6 +113,7 @@ const num = (v, d = 1) => (v == null || v === "" || isNaN(v) ? "–" : Number(v)
 const hm = (iso) => { if (!iso) return ""; const d = new Date(iso); return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); };
 /** Schrittnummern aus dem v1-Editor („4 · Bedienteile“) weglassen – in UI v2 stehen die Teile in Reitern. */
 const noStep = (h) => h.replace(/<h3 class="step"><b>\d+<\/b>\s*·\s*/g, '<h3 class="step">').replace(/<h3 class="step">\s*·\s*/g, '<h3 class="step">');
+const minHm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Methoden, die auf HomeRhythmCard.prototype gelegt werden (Präfix _v2). */
@@ -122,7 +128,7 @@ const M = {
     const st = this._v2State();
     const narrow = this.clientWidth && this.clientWidth < 620;
     const tabs = [["house", "Haus"], ["rooms", "Räume"], ["flows", "Abläufe"], ["setup", "Einrichtung"]];
-    const body = st.tab === "house" ? this._v2House(S) : st.tab === "rooms" ? this._v2Rooms(narrow) : this._v2Soon(tabs.find(([k]) => k === st.tab)[1]);
+    const body = st.tab === "house" ? this._v2House(S) : st.tab === "rooms" ? this._v2Rooms(narrow) : st.tab === "flows" ? this._v2Flows(narrow) : this._v2Soon(tabs.find(([k]) => k === st.tab)[1]);
     return `<style>${CSS}</style><div class="v2 ${narrow ? "narrow" : ""}">
       <div class="vtop"><div class="title">${shared.WORDMARK}${this._admin ? `<button class="gear" data-a="nav" data-v="/config/integrations/integration/home_rhythm" title="HomeRhythm in Home Assistant konfigurieren">⚙️</button>` : ""}</div>
         ${this._v2UiSwitch()}
@@ -764,12 +770,257 @@ const M = {
     this._render();
   },
 
+  // ---------------------------------------------------------------- Abläufe (0.10.0)
+  _v2SC(k) { return ((this._v2Shared || {}).SCOL || {})[k] || "#bbb"; },
+  _v2ActIco(a) { return ((this._v2Shared || {}).ACT_ICON || {})[a] || "│"; },
+  _v2Today() { return (new Date(this._data.now).getDay() + 6) % 7; },  // 0 = Montag (wie week[] vom Server)
+  /** letzter Protokolleintrag: ✓ / ✗ */
+  _v2FLast(it) { const l = (it.log || [])[0]; return l ? { at: l.at, ok: l.kind !== "bad", text: l.text } : null; },
+  _v2FBad(it) { const l = (it.log || [])[0], yest = Date.parse(this._data.now) - 864e5; return !!(l && l.kind === "bad" && Date.parse(l.at) > yest); },
+  _v2FTag(it) {
+    if (this._v2FBad(it)) return ["r", "Fehler"];
+    if (!it.enabled) return ["g", "aus"];
+    if (it.wait) return ["g", "ruht"];
+    if (it.hand) return ["h", "✋ von Hand"];
+    return null;
+  },
+  _v2FWhy(it) {
+    if (!it.enabled) return "ausgeschaltet";
+    if (it.wait) return it.wait;
+    if (it.type === "react") return (it.trigger_texts || []).join(" · ") || "Reaktion";
+    return it.next ? `als Nächstes ${hm(it.next.at)} ${it.next.text}` : "kein Schaltpunkt in Sicht";
+  },
+  /** Tagesband eines Zeitplans (heute, 96 Viertelstunden) mit Schaltpunkten. */
+  _v2FMini(it) {
+    const day = this._v2Today(), wk = (it.week || [])[day];
+    if (!wk) return `<div class="mini"></div>`;
+    const cells = wk.map((sx) => `<i style="width:${100 / 96}%;background:${this._v2SC(sx)}"></i>`).join("");
+    const marks = ((it.week_marks || [])[day] || []).map((k) => `<b class="fm" style="left:${k.m / 14.4}%" title="${esc(minHm(k.m))}">${esc(this._v2ActIco(k.a))}</b>`).join("");
+    const n = new Date(this._data.now), pos = (n.getHours() * 60 + n.getMinutes()) / 14.4;
+    return `<div class="mini fmini" style="opacity:${it.enabled && !it.wait ? 1 : .45}">${cells}${marks}<s style="left:${pos}%"></s></div>`;
+  },
+  _v2FSwitch(it) {
+    if (!this._admin) return "";
+    return `<label class="fsw" title="Ablauf ein/aus"><input type="checkbox" data-a="fenabled" data-v="${esc(it.id)}" ${it.enabled ? "checked" : ""}><span>${it.enabled ? "an" : "aus"}</span></label>`;
+  },
+  _v2FTile(it) {
+    const tag = this._v2FTag(it), last = this._v2FLast(it), n = (it.resolved || []).length || (it.steps || []).length;
+    return `<div class="tile" role="button" tabindex="0" data-a="v2flow" data-v="${esc(it.id)}" style="${it.enabled ? "" : "opacity:.6"}">
+      <span class="h"><button class="cico" data-a="v2fctl" data-v="${esc(it.id)}" title="Von Hand schalten" aria-label="${esc(it.name)} von Hand schalten">${esc(it.icon || "⏱")}</button><b>${esc(it.name)}</b><span class="sp"></span>${tag ? `<span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}${this._v2FSwitch(it)}</span>
+      <span class="why">${esc(this._v2FWhy(it))}</span>${it.type === "plan" ? this._v2FMini(it) : ""}
+      <span class="f"><span>${it.type === "plan" ? `${n} Gerät${n === 1 ? "" : "e"}` : `${(it.steps || []).length} Schritt${(it.steps || []).length === 1 ? "" : "e"}`}${it.cond_text ? ` · nur wenn ${esc(it.cond_text)}` : ""}</span><span>${last ? `zuletzt ${esc(hm(last.at))} ${last.ok ? "✓" : "✗"}` : ""}</span></span></div>`;
+  },
+  _v2FRow(it) {
+    const tag = this._v2FTag(it);
+    return `<div class="rv" role="button" tabindex="0" data-a="v2flow" data-v="${esc(it.id)}" style="${it.enabled ? "" : "opacity:.6"}"><button class="cico" data-a="v2fctl" data-v="${esc(it.id)}" title="Von Hand schalten" aria-label="${esc(it.name)} von Hand schalten">${esc(it.icon || "⏱")}</button>
+      <span><b>${esc(it.name)}</b>${tag ? ` <span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}</span><span class="w" style="grid-column:span 3"><span class="why">${esc(this._v2FWhy(it))}</span></span>
+      ${it.type === "plan" ? this._v2FMini(it) : `<span></span>`}<span>${this._v2FSwitch(it)}</span></div>`;
+  },
+  _v2Flows(narrow) {
+    const st = this._v2State(), F = this._data.flows;
+    if (!F) return `<div class="soon">Abläufe werden geladen …</div>`;
+    if (st.flow && (st.flow === "__new" ? this._fedit && this._fedit.v2 : F.items.some((x) => x.id === st.flow))) return this._v2Flow(narrow);
+    st.flow = null;
+    const items = F.items, plans = items.filter((x) => x.type === "plan"), reacts = items.filter((x) => x.type === "react");
+    const lay = `<span class="vseg"><button data-a="v2lay" data-v="tiles" class="${st.lay === "tiles" ? "on" : ""}">▦ Kacheln</button><button data-a="v2lay" data-v="rows" class="${st.lay === "rows" ? "on" : ""}">☰ Zeilen</button></span>`;
+    const list = (arr) => arr.length ? (st.lay === "tiles" ? `<div class="tiles">${arr.map((x) => this._v2FTile(x)).join("")}</div>` : `<div class="rows">${arr.map((x) => this._v2FRow(x)).join("")}</div>`) : `<div class="none">keine</div>`;
+    const order = st.forder ? `<div class="panel"><b>Reihenfolge</b> <span class="vhint">Fallen zwei Schaltpunkte auf dieselbe Minute, gilt der obere Ablauf.</span>
+      ${items.map((x, i) => `<div class="mrow" style="cursor:default"><span class="d">${esc(x.icon || "")} <b>${esc(x.name)}</b></span><button class="vbtn" data-a="fmove" data-v="${esc(x.id)}" data-d="-1" ${i ? "" : "disabled"} aria-label="nach oben">↑</button><button class="vbtn" data-a="fmove" data-v="${esc(x.id)}" data-d="1" ${i < items.length - 1 ? "" : "disabled"} aria-label="nach unten">↓</button></div>`).join("")}</div>` : "";
+    // Seitenleiste „Heute“: alle Schaltpunkte von heute, vergangene mit ✓/✗ aus dem Protokoll
+    const day = this._v2Today(), nowM = this._nowMin(), mid = new Date(this._data.now); mid.setHours(0, 0, 0, 0);
+    const today = plans.filter((x) => x.enabled && !x.wait).flatMap((x) => ((x.week_marks || [])[day] || []).filter((k) => !k.guard).map((k) => {
+      const at = mid.getTime() + k.m * 60e3, past = k.m <= nowM;
+      const log = past ? (x.log || []).find((l) => Math.abs(Date.parse(l.at) - at) < 20 * 60e3) : null;
+      return { m: k.m, x, k, past, ok: log ? log.kind !== "bad" : null };
+    })).sort((a, b) => a.m - b.m);
+    const side = `<div><div class="next"><h3>Heute</h3>${today.map((t) => `<div class="nx" style="${t.past ? "opacity:.55" : ""}"><b>${esc(minHm(t.m))}</b><span>${esc(t.x.icon || "")} ${esc(t.x.name)}<small>${esc(this._v2ActIco(t.k.a))} ${esc((this._data.flows.meta.action_names || {})[t.k.a] || t.k.a)}${t.k.sun ? " · nach Sonne" : ""}${t.past ? (t.ok === false ? " · ✗" : t.ok ? " · ✓" : "") : ""}</small></span></div>`).join("") || `<div class="none">heute keine Schaltpunkte</div>`}</div></div>`;
+    return `<div class="hgrid"><div>
+      <div class="hfil">${this._admin ? `<button class="vbtn ${st.forder ? "on" : ""}" data-a="v2forder">↕ Reihenfolge</button><button class="vbtn" data-a="fnew">+ Ablauf</button>` : ""}<span class="sp"></span>${lay}</div>${order}
+      <div class="floor"><b>Zeitpläne</b> ${plans.length} · ${plans.filter((x) => x.enabled && !x.wait).length} gelten gerade</div>${list(plans)}
+      <div class="floor"><b>Reaktionen</b> ${reacts.length}</div>${list(reacts)}
+      <p class="vhint">Symbol antippen = von Hand schalten. Von Hand geschaltet gilt bis zum nächsten Schaltpunkt.</p></div>${narrow ? "" : side}</div>`;
+  },
+
+  /** Eingebetteter Ablauf-Editor von UI v1 (gleiche Felder und Handler, gesammelt speichern). */
+  _v2FEd(it) {
+    if (this._fedit && this._fedit.v2 && (this._fedit.isNew || this._fedit.flow.id === it.id)) return this._fedit;
+    this._fedit = { ...this._flowEditState(it, false), v2: true };
+    this._fedit.orig = JSON.stringify(this._fedit.flow);
+    this._flowPreview();
+    return this._fedit;
+  },
+  /** Aufruf aus _openFlowEditor (Vorlage gewählt, Kopieren, Bearbeiten): Seite statt Dialog. */
+  _v2EmbedFlow() {
+    const st = this._v2State(), ed = this._fedit;
+    ed.v2 = true; ed.orig = ed.isNew ? "" : JSON.stringify(ed.flow);
+    st.tab = "flows"; st.flow = ed.isNew ? "__new" : ed.flow.id; st.ftab = "when";
+    this.shadowRoot.getElementById("dlg").innerHTML = "";
+    this._render(); this._flowPreview();
+  },
+  _v2FDirty() { const ed = this._fedit; return !!(ed && ed.v2 && (ed.isNew || JSON.stringify(ed.flow) !== ed.orig)); },
+  _v2FLeave() {
+    if (this._v2FDirty() && !confirm("Ungespeicherte Änderungen verwerfen?")) return false;
+    if (this._fedit && this._fedit.v2) this._fedit = null;
+    return true;
+  },
+  _v2Flow(narrow) {
+    const st = this._v2State(), F = this._data.flows, isNew = st.flow === "__new";
+    const it = isNew ? this._fedit.flow : F.items.find((x) => x.id === st.flow);
+    const ed = isNew ? this._fedit : this._v2FEd(it), f = ed.flow, plan = f.type === "plan";
+    const tabs = [["when", plan ? "Wann" : "Auslöser & Schritte"], ...(plan ? [["dev", "Geräte"]] : []), ["more", "Mehr"]];
+    if (!tabs.some(([k]) => k === st.ftab)) st.ftab = "when";
+    const nav = `<div class="fl">ZEITPLÄNE</div>${F.items.filter((x) => x.type === "plan").map((x) => this._v2FNav(x)).join("")}<div class="fl">REAKTIONEN</div>${F.items.filter((x) => x.type === "react").map((x) => this._v2FNav(x)).join("")}`;
+    const tag = isNew ? ["v", "neu"] : this._v2FTag(it) || ["ok", "gilt"];
+    const head = `<div class="rhead"><button class="vbtn" data-a="v2flows">‹ Abläufe</button><h2>${esc(f.icon || "")} ${esc(f.name || (plan ? "Neuer Zeitplan" : "Neue Reaktion"))}</h2><span class="tag ${tag[0]}">${esc(tag[1])}</span><span class="sp"></span>
+      ${isNew ? "" : `${this._v2FSwitch(it)}<button class="vbtn pri" data-a="v2fctl" data-v="${esc(it.id)}">Bedienen</button>${plan ? `<button class="vbtn" data-a="fapply" data-v="${esc(it.id)}">Jetzt wie geplant</button><button class="vbtn" data-a="fskip" data-v="${esc(it.id)}">${it.skip ? "Überspringen aufheben" : "Nächsten überspringen"}</button>` : this._admin ? `<button class="vbtn" data-a="ftest" data-v="${esc(it.id)}">Jetzt testen</button>${it.run ? `<button class="vbtn" data-a="fstop" data-v="${esc(it.id)}">Abbrechen</button>` : ""}` : ""}`}</div>`;
+    const band = !isNew && plan ? this._v2FBand(it, narrow) : "";
+    const dirty = this._v2FDirty(), err = st.fsaveErr || ed.error || "";
+    return `<div class="rgrid"><nav class="rlist" aria-label="Abläufe">${nav}</nav><div>${head}${band}
+      <div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2ftab" data-v="${k}" class="${st.ftab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      ${this._datalists()}${this._v2FTab(it, f, st.ftab)}
+      ${dirty ? `<div class="save"><b>${isNew ? "Neu – noch nicht gespeichert" : "Geändert"}</b>${err ? `<span class="err">${esc(err)}</span>` : ""}<span class="sp"></span><button class="vbtn" data-a="v2fundo">Verwerfen</button><button class="vbtn pri" data-a="v2fsave">Speichern</button></div>` : ""}</div></div>`;
+  },
+  _v2FNav(x) {
+    const st = this._v2State(), tag = this._v2FTag(x);
+    return `<button data-a="v2flow" data-v="${esc(x.id)}" class="${x.id === st.flow ? "on" : ""}" style="${x.enabled && !x.wait ? "" : "opacity:.55"}"><span class="ic">${esc(x.icon || "")}</span><span class="rn">${esc(x.name)}</span>${tag && tag[0] === "r" ? `<span class="tag r">!</span>` : ""}</button>`;
+  },
+  /** Reiter Wann · Geräte · Mehr – Bausteine aus dem Ablauf-Editor von UI v1. */
+  _v2FTab(it, f, tab) {
+    const plan = f.type === "plan", meta = this._data.flows.meta, P = this._flowParts();
+    if (tab === "dev") return `<div class="v2set"><div class="v2box" style="grid-column:1/-1"><h3>Geräte <small class="vhint">einzeln oder automatisch über Bereich / Etage / Label</small></h3>${P.devTags}</div></div>`;
+    if (tab === "more") {
+      const log = (it && it.log) || [];
+      return `<div class="v2set"><div class="v2box"><h3>Ablauf</h3><div class="grid3">
+          <label>Symbol<input class="inp" value="${esc(f.icon || "")}" data-a="ffield" data-f="icon" maxlength="4"></label>
+          <label>Name<input class="inp" value="${esc(f.name || "")}" data-a="ffield" data-f="name" maxlength="60"></label>
+          ${plan ? `<label>Art<select class="inp" data-a="ffield" data-f="kind">${Object.entries(meta.kinds).map(([k, n]) => `<option value="${k}" ${f.kind === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}</div>
+          ${it && this._admin ? `<div class="btnrow" style="margin-top:10px"><button class="vbtn" data-a="fcopy" data-v="${esc(it.id)}">Kopieren</button><button class="vbtn" style="color:var(--v2err)" data-a="fdel">Löschen</button></div>` : ""}</div>
+        ${plan ? `<div class="v2box">${this._buttonHtml(f)}</div>` : ""}<div class="v2box">${P.nativeBox}</div>
+        ${it ? `<div class="v2box" style="grid-column:1/-1"><h3>Protokoll</h3>${log.slice(0, 30).map((l) => `<div class="mrow" style="cursor:default"><span style="width:130px;flex:none">${esc(new Date(l.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}</span><span class="d">${esc(l.text)}</span><b>${l.kind === "bad" ? "✗" : "✓"}</b></div>`).join("") || `<div class="none">noch nichts</div>`}</div>` : ""}</div>`;
+    }
+    // Wann
+    if (!plan) return `<div class="v2set"><div class="v2box"><h3>Wenn – eins davon</h3>${f.triggers.map((t, i) => this._triggerHtml(t, i)).join("")}<button class="btn sm" data-a="ftrigadd">+ Auslöser</button></div>
+      <div class="v2box"><h3>Und nur wenn</h3>${this._groupHtml(f.conds, "c", 0)}</div>
+      <div class="v2box"><h3>Dann – der Reihe nach</h3>${f.steps.map((s, i) => this._stepHtml(s, i)).join("")}<button class="btn sm" data-a="fstepadd">+ Schritt</button>
+        <label class="inl" style="margin-top:8px">Erneut ausgelöst, während es läuft: <select class="inp" data-a="ffield" data-f="mode">${Object.entries(meta.react_modes).map(([k, n]) => `<option value="${k}" ${f.mode === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>
+      <div class="v2box"><h3>Vorschau</h3><div id="fprev">${this._flowPreviewHtml()}</div></div></div>`;
+    const times = f.mode === "simple" ? this._simpleHtml(f) : `<div class="hint" style="margin-bottom:6px">Arbeitstag = Workday-Sensor; Feiertag und „Urlaub zu Hause“ = freier Tag</div>${f.points.map((p, i) => this._pointHtml(p, i, f.kind)).join("")}<button class="btn sm" data-a="fptadd">+ Schaltpunkt</button>`;
+    const rnd = f.kind === "switch" ? `<label class="inl" style="margin-top:10px">Zeiten täglich zufällig verschieben um ± <input class="inp" type="number" min="0" max="60" step="5" data-a="ffield" data-f="random" value="${esc(f.random || 0)}"> min (Urlaubssimulation)</label>` : "";
+    const gilt = f.mode === "simple" ? this._giltHtml(f) : `<h3>Gilt nur wenn</h3><div class="acbox">${this._groupHtml(f.conds, "c", 0)}</div>`;
+    return `<div class="v2set"><div class="v2box" style="grid-column:1/-1"><h3>${f.mode === "simple" ? "Zeiten je Tagesart" : "Schaltpunkte"} ${this._modeBarHtml(f)}</h3>${times}${rnd}</div>
+      ${f.mode === "simple" ? `<div class="v2box"><h3>Bestimmte Tage <small class="vhint">jedes Jahr am selben Datum eigene Zeiten</small></h3>${this._specialDaysHtml(f, this._ensureSimple(f))}</div>` : ""}
+      <div class="v2box">${gilt}</div><div class="v2box" style="grid-column:1/-1"><h3>Vorschau</h3><div id="fprev">${this._flowPreviewHtml()}</div></div></div>`;
+  },
+
+  /** Zeitband je Gerät: Vergangenheit aus dem HA-Verlauf (offen/zu, an/aus), Zukunft aus dem Plan; Schaltpunkte mit ✓/✗. */
+  _v2FBand(it, narrow) {
+    const st = this._v2State(), now = new Date(this._data.now), nowMs = now.getTime(), span = narrow ? 12 : 24;
+    const devs = it.resolved || [], lane = 26, W = Math.max(300, Math.round((this.clientWidth || 900) - (narrow ? 24 : 260))), L = narrow ? 96 : 150, R = 8, top = 6;
+    const x = (ms) => L + ((ms - nowMs) / 3600e3 + span) / (2 * span) * (W - L - R);
+    const lo = nowMs - span * 3600e3, hi = nowMs + span * 3600e3, g = [];
+    const hist = this._v2FHist(it), on = (sx) => ["open", "on", "pos"].includes(sx) || (typeof sx === "string" && sx !== "closed" && sx !== "off" && sx !== "unavailable" && sx !== "unknown" && sx !== "");
+    const col = it.kind === "cover" ? this._v2SC("open") : this._v2SC("on");
+    g.push(`<rect x="${x(nowMs)}" y="${top}" width="${x(hi) - x(nowMs)}" height="${devs.length * lane + 4}" fill="var(--v2soft)" opacity=".6"/>`);
+    // Plan (flow-weit) für die Zukunft: week[] je Viertelstunde
+    const planOn = [];
+    for (const off of [0, 1]) {
+      const d0 = new Date(now); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() + off);
+      const wk = (it.week || [])[(this._v2Today() + off) % 7] || [];
+      wk.forEach((sx, q) => { const a = d0.getTime() + q * 900e3; if (a + 900e3 > nowMs && a < hi && on(sx)) planOn.push([Math.max(a, nowMs), a + 900e3]); });
+    }
+    devs.forEach((dv, i) => {
+      const y0 = top + i * lane, name = dv.name || dv.entity_id;
+      g.push(`<text x="${L - 6}" y="${y0 + 17}" font-size="12" text-anchor="end" fill="var(--primary-text-color)">${esc(narrow && name.length > 13 ? name.slice(0, 12) + "…" : name)}</text>`);
+      for (const [a, b] of (hist && hist[dv.entity_id]) || []) if (b > lo) g.push(`<rect x="${x(Math.max(a, lo)).toFixed(1)}" y="${y0 + 5}" width="${Math.max(1, x(b) - x(Math.max(a, lo))).toFixed(1)}" height="16" rx="3" fill="${col}"/>`);
+      for (const [a, b] of planOn) g.push(`<rect x="${x(a).toFixed(1)}" y="${y0 + 5}" width="${Math.max(1, x(b) - x(a)).toFixed(1)}" height="16" fill="${col}" opacity=".45"/>`);
+      if (dv.state === "unavailable") g.push(`<text x="${x(nowMs) - 4}" y="${y0 + 17}" font-size="11" text-anchor="end" fill="var(--v2err)">nicht erreichbar</text>`);
+    });
+    // Schaltpunkte gestern–morgen
+    const my = top + devs.length * lane + 10, marks = [];
+    for (const off of [-1, 0, 1]) {
+      const d0 = new Date(now); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() + off);
+      for (const k of (it.week_marks || [])[(this._v2Today() + off + 7) % 7] || []) {
+        const at = d0.getTime() + k.m * 60e3; if (at < lo || at > hi) continue;
+        const log = at <= nowMs ? (it.log || []).find((l) => Math.abs(Date.parse(l.at) - at) < 20 * 60e3) : null;
+        marks.push({ at, k, log });
+      }
+    }
+    g.push(`<line x1="${L}" x2="${W - R}" y1="${my + 7}" y2="${my + 7}" stroke="var(--v2line)"/>`);
+    marks.forEach(({ at, k, log }) => {
+      const past = at <= nowMs, bad = log && log.kind === "bad";
+      g.push(`<text x="${x(at).toFixed(1)}" y="${my + 12}" font-size="13" text-anchor="middle" fill="${bad ? "var(--v2err)" : past ? "#2e7d32" : "var(--v2sub)"}"><title>${esc(minHm(k.m))} ${esc((this._data.flows.meta.action_names || {})[k.a] || k.a)}${log ? ` – ${esc(log.text)}` : ""}</title>${bad ? "✗" : past && log ? "✓" : esc(this._v2ActIco(k.a))}</text>`);
+    });
+    const axY = my + 34, step = narrow ? 3 : 6;
+    const first = new Date(lo); first.setMinutes(0, 0, 0); first.setHours(Math.ceil((first.getHours() + 1) / step) * step);
+    for (let t = first.getTime(); t < hi; t += step * 3600e3) {
+      if (Math.abs(x(t) - x(nowMs)) < 42) continue;
+      const dt = new Date(t);
+      g.push(`<text x="${x(t).toFixed(1)}" y="${axY}" font-size="11" text-anchor="middle" fill="var(--v2sub)">${String(dt.getHours()).padStart(2, "0")}:00</text>`);
+    }
+    g.push(`<line x1="${x(nowMs)}" x2="${x(nowMs)}" y1="${top}" y2="${axY - 12}" stroke="var(--v2err)" stroke-width="2"/><text x="${x(nowMs)}" y="${axY}" font-size="11" font-weight="600" text-anchor="middle" fill="var(--v2err)">jetzt</text>`);
+    const H = axY + 8;
+    return `<div class="band"><div class="bandh"><b style="color:var(--primary-text-color)">${narrow ? "±12 Stunden" : "Gestern bis morgen"}</b><span class="sp"></span><span class="lg"><i style="background:${col}"></i>${it.kind === "cover" ? "offen" : "an"}</span><span class="lg">✓ ausgeführt</span><span class="lg">✗ Fehler</span></div>
+      <svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Zeitband ${esc(it.name)}">${g.join("")}</svg>
+      <div class="expl">Links: wie die Geräte standen (HA-Verlauf). Rechts: was der Plan vorsieht. Unten die Schaltpunkte.</div></div>`;
+  },
+  _v2FHist(it) {
+    const st = this._v2State(), c = (st.fhist = st.fhist || {}), key = it.id, ents = (it.resolved || []).map((x) => x.entity_id);
+    if (!ents.length) return null;
+    if (c[key] && Date.now() - c[key].at < 300000) return c[key].v;
+    if (!c[key] || !c[key].loading) {
+      c[key] = { ...(c[key] || {}), loading: true };
+      const end = new Date(this._data.now), start = new Date(end.getTime() - 24 * 3600e3);
+      this._ws({ type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: ents, minimal_response: true, no_attributes: true, significant_changes_only: false })
+        .then((res) => {
+          const v = {};
+          for (const e of ents) {
+            const rows = (res && res[e]) || [], spans = []; let from = null;
+            for (const r of rows) { const t = Math.max(start.getTime(), Math.round((r.lu || r.lc || 0) * 1000)), s = r.s; const isOn = s === "open" || s === "on" || s === "opening";
+              if (isOn && from == null) from = t; if (!isOn && from != null) { spans.push([from, t]); from = null; } }
+            if (from != null) spans.push([from, end.getTime()]);
+            v[e] = spans;
+          }
+          c[key] = { v, at: Date.now() }; this._render();
+        }, () => { c[key] = { v: {}, at: Date.now() }; });
+    }
+    return (c[key] && c[key].v) || null;
+  },
+  async _v2SaveFlow() {
+    const st = this._v2State(), ed = this._fedit;
+    if (!ed || !ed.v2) return;
+    try {
+      const res = await this._ws({ type: "home_rhythm/flow/save", flow: ed.flow });
+      this._fedit = null; st.fsaveErr = ""; st.flow = res.id; st.fhist = {};
+      await this._fetch();
+      if (res.native_error) alert(`Gespeichert, aber automations.yaml konnte nicht geschrieben werden: ${res.native_error}`);
+    } catch (err) { st.fsaveErr = (err && err.message) || "Speichern fehlgeschlagen"; }
+    this._render();
+  },
+  /** Nach dem Zeichnen: Jahresbänder und „heute ≈ …“ im eingebetteten Ablauf-Editor füllen. */
+  _v2After() {
+    if (!(this._fedit && this._fedit.v2)) return;
+    try {
+      this._fillYears();
+      this.shadowRoot.querySelectorAll("[data-calc]").forEach((el) => { el.textContent = this._sunCalc(this._calcSpec(el.dataset.calc)); });
+    } catch (e) { /* Vorschau noch nicht da */ }
+  },
+
   // ---------------------------------------------------------------- Klicks
   /** true = erledigt. Wird von _onClick der Karte zuerst gefragt, wenn UI v2 aktiv ist. */
   async _v2Click(a, v, t, e) {
     const st = this._v2State();
     switch (a) {
-      case "v2tab": if (v !== "rooms" && !this._v2Leave()) return true; st.tab = v; st.mel = false; this._render(); return true;
+      case "v2tab": if ((v !== "rooms" && !this._v2Leave()) || (v !== "flows" && !this._v2FLeave())) return true; if (v === "flows") st.flow = null; st.tab = v; st.mel = false; this._render(); return true;
+      case "v2flow":
+        if (e && e.target && e.target.closest("input, label.fsw")) return true;  // Schalter an der Kachel
+        if (this._fedit && this._fedit.v2 && st.flow !== v && !this._v2FLeave()) return true;
+        st.tab = "flows"; st.flow = v; st.fsaveErr = ""; this._render(); return true;
+      case "v2flows": if (!this._v2FLeave()) return true; st.flow = null; this._render(); return true;
+      case "v2fctl": if (e) e.stopPropagation(); this._qOpenFlow(v); return true;
+      case "v2ftab": st.ftab = v; this._render(); return true;
+      case "v2forder": st.forder = !st.forder; this._render(); return true;
+      case "v2fundo": this._fedit = null; st.fsaveErr = ""; if (st.flow === "__new") st.flow = null; this._render(); return true;
+      case "v2fsave": this._v2SaveFlow(); return true;
       case "v2modes": st.modes = !st.modes; this._render(); return true;
       case "v2prev":
         st.prev = !st.prev;
