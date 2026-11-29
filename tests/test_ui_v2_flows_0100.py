@@ -11,7 +11,7 @@ state, server, _open, _close, _until, MOCK = _ns["state"], _ns["server"], _ns["_
 
 async def _flows(pg, snap):
     await pg.evaluate(MOCK, snap)
-    await _until(pg, "Als Nächstes")
+    await _until(pg, "▦ Kacheln")
     await pg.evaluate("q('[data-a=v2tab][data-v=flows]').click()")
     return await _until(pg, "REAKTIONEN")
 

@@ -22,6 +22,13 @@ MOCK = """(s) => {
           const rooms = state.rooms.filter((r) => (r.climates || []).length).map((r) => ({ id: r.id, name: r.name }));
           return { rooms, flows: [], slots: Array.from({ length: 96 }, (_, q) => ({ r: rooms.map(() => [q < 28 ? "nacht" : "komfort", q < 28 ? 17 : 21, "heat", null, null, null, false]), f: [] })) };
         }
+        if (m.type === "home_rhythm/timeline") {  // 0.10.1: zwei erledigt, zwei kommen noch
+          return { today: true, now: 600, events: [
+            { minute: 390, cat: "heat", icon: "🔥", title: "Küche", text: "→ Komfort 21 °C" },
+            { minute: 420, cat: "cover", icon: "⏰", title: "Rollläden", text: "öffnen · 2 Geräte", flow: "f1" },
+            { minute: 1000, cat: "cover", icon: "⏰", title: "Rollläden", text: "schließen · 2 Geräte", flow: "f1" },
+            { minute: 1350, cat: "heat", icon: "🔥", title: "Heizung · 3 Räume", text: "→ Nacht 17 °C" }] };
+        }
         if (m.type === "recorder/statistics_during_period") {  // je 5 Min. 0,05 m³ ab gestern 0 Uhr
           const out = [], a = Date.parse(m.start_time), b = Date.parse(m.end_time);
           for (let t = a; t < b; t += 300000) out.push({ start: t, end: t + 300000, change: 0.05 });
@@ -44,7 +51,7 @@ MOCK = """(s) => {
 
 async def _rooms(pg, snap):
     await pg.evaluate(MOCK, snap)
-    await _until(pg, "Als Nächstes")
+    await _until(pg, "▦ Kacheln")
     await pg.evaluate("q('[data-a=v2tab][data-v=rooms]').click()")
     return await _until(pg, "Bedienen")
 
@@ -157,7 +164,7 @@ async def test_room_narrow(state, server):
         assert "Letzte und nächste 12 Stunden" in t
         assert await pg.evaluate("getComputedStyle(q('.v2 .rlist')).display") == "none"
         await pg.evaluate("q('.rhead [data-a=v2tab][data-v=house]').click()")
-        await _until(pg, "Als Nächstes")
+        await _until(pg, "▦ Kacheln")
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
@@ -199,7 +206,7 @@ async def test_house_modes_and_preview(state, server):
     pg = await _open(server)
     try:
         await pg.evaluate(MOCK, snap)
-        await _until(pg, "Als Nächstes")
+        await _until(pg, "▦ Kacheln")
         await pg.evaluate("q('[data-a=v2modes]').click()")
         t = await _until(pg, "Ereignis")
         assert "Jahreszeit" in t and "Anlass" in t
@@ -209,12 +216,12 @@ async def test_house_modes_and_preview(state, server):
         await asyncio.sleep(0.2)
         await pg.evaluate("q('[data-a=assume][data-k=holiday][data-v=\"1\"]').click()")
         t = await _until(pg, "Feiertag – Sonntagsplan (angenommen)")
-        assert "Als Nächstes (Vorschau)" in t and "heizen voraussichtlich" in t
+        assert "(Vorschau)" in t and "heizen voraussichtlich" in t
         sent = await pg.evaluate("SENT")
         assert any(m["type"] == "home_rhythm/day_states" and (m.get("assume") or {}).get("holiday") == "1" for m in sent)
         assert await pg.evaluate("document.getElementById('c').shadowRoot.querySelectorAll('.mini s.pv').length") > 0
         await pg.evaluate("q('[data-a=v2prev]').click()")
-        t = await _until(pg, "Als Nächstes")
+        t = await _until(pg, "▦ Kacheln")
         assert "(angenommen)" not in t and await pg.evaluate("!q('.v2 .house .tag.v')")
         assert not pg.errors, pg.errors
     finally:

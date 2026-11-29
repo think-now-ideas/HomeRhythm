@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.10.0";
+  const VERSION = "0.10.1";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -1155,7 +1155,7 @@
     _loadV2() {
       if (!V2_LOAD) {
         V2_LOAD = import(new URL(`home-rhythm-v2.js?v=${VERSION}`, SCRIPT_URL).href)
-          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION, RT_KINDS, RT_KIND_HINT, MANUAL_MODES, SCOL, ACT_ICON }); window.dispatchEvent(new Event("home-rhythm-v2")); })
+          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION, RT_KINDS, RT_KIND_HINT, MANUAL_MODES, SCOL, ACT_ICON, CATCOL, CATNAME }); window.dispatchEvent(new Event("home-rhythm-v2")); })
           .catch((e) => { console.error("HomeRhythm: UI v2 nicht geladen", e); V2_LOAD = Promise.reject(e); window.dispatchEvent(new Event("home-rhythm-v2-failed")); });
       }
       if (!this._v2Listen) {
@@ -2291,10 +2291,10 @@
       if (this._tlLoading === key) return;
       this._tlLoading = key;
       const [day] = key.split("|");
-      try { this._tlCache[key] = await this._ws({ type: "home_rhythm/timeline", date: day, assume: this._assumeReq() }); }
+      try { const res = await this._ws({ type: "home_rhythm/timeline", date: day, assume: this._assumeReq() }); this._tlCache[key] = { ...(res || {}), events: (res && res.events) || [] }; }
       catch (e) { this._tlCache[key] = { error: errMsg(e), events: [] }; }
       this._tlLoading = null;
-      if (this._tab === "overview") this._render();
+      if (this._tab === "overview" || this._uiVersion() === "v2") this._render();  // 0.10.1: auch „Heute“ in UI v2
     }
 
     _timelineHtml() {

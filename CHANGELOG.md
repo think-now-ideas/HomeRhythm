@@ -1,5 +1,9 @@
 # Änderungen
 
+## 0.10.1 – „Heute“ im Haus
+- **UI v2 – Haus:** Rechts statt „Als Nächstes“ jetzt **„Heute“** mit allen Schaltungen des Tages – Heizung, Rollläden, Licht und Reaktionen zusammen, Linie „jetzt“, erledigte abgehakt (✓, Fehler ✗). **Erledigtes ausblendbar** („▸ 12 heute schon erledigt“ / „▾ ausblenden“), Filter Alle · Heizung · Rollläden · Licht · Reaktionen – beides je Gerät gemerkt. Eintrag antippen öffnet den Raum bzw. Ablauf. In der 🕐 Vorschau zeigt die Liste den gewählten Tag mit blauer Linie.
+- **Rechte Spalte zusammenklappbar** im Haus und in den Abläufen (› oben rechts; eingeklappt ein schmaler Streifen „‹ Heute“) – mehr Platz für Kacheln oder Zeilen. Je Ansicht und Gerät gemerkt.
+
 ## 0.10.0 – UI v1 | UI v2
 - **Neu: Umschalter „UI v1 | UI v2“** oben in der Karte. Die Wahl merkt sich jedes Gerät/jeder Browser; Karten-Option `ui: v1` oder `ui: v2`. Standard: UI v2.
 - **UI v1** ist die bisherige Karte, unverändert.

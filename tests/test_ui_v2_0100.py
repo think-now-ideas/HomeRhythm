@@ -83,7 +83,7 @@ async def test_v2_default_house(state, server):
     pg = await _open(server)
     try:
         await pg.evaluate("(s) => addCard(s)", snap)
-        t = await _until(pg, "Als Nächstes")
+        t = await _until(pg, "▦ Kacheln")
         assert "Haus" in t and "Räume" in t and "Abläufe" in t and "Einrichtung" in t
         assert "Küche" in t and "Bad 2" in t
         assert "UI v1" in t and "UI v2" in t
@@ -115,13 +115,13 @@ async def test_v2_switch_to_v1_and_back(state, server):
     pg = await _open(server)
     try:
         await pg.evaluate("(s) => addCard(s)", snap)
-        await _until(pg, "Als Nächstes")
+        await _until(pg, "▦ Kacheln")
         await pg.evaluate("q('[data-a=uiset][data-v=v1]').click()")
         t = await _until(pg, "Heizung & Klima")
         assert "Funk" in t and "Geräte" in t
         assert await pg.evaluate("JSON.parse(localStorage.getItem('home_rhythm_prefs')).ui") == "v1"
         await pg.evaluate("q('[data-a=uiset][data-v=v2]').click()")
-        t = await _until(pg, "Als Nächstes")
+        t = await _until(pg, "▦ Kacheln")
         assert "Haus" in t
         # UI v1 rechnet in der Übersicht mit day_states, die diese Testseite nur als {} liefert (wie in test_card_0917)
         assert not [e for e in pg.errors if "reading '" not in e], pg.errors
@@ -155,7 +155,7 @@ async def test_v2_narrow(state, server):
     pg = await _open(server, width=380)
     try:
         await pg.evaluate("(s) => addCard(s)", snap)
-        await _until(pg, "Als Nächstes")
+        await _until(pg, "▦ Kacheln")
         assert await pg.evaluate("!!q('.v2.narrow')")
         assert not pg.errors, pg.errors
     finally:

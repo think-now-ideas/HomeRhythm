@@ -14,7 +14,7 @@ ADD = """([s, cfg, id]) => { const el = document.createElement("home-rhythm-card
 
 async def _cards(pg, snap, cfgs):
     await pg.evaluate(MOCK, snap)  # große Karte lädt UI v2
-    await _until(pg, "Als Nächstes")
+    await _until(pg, "▦ Kacheln")
     for i, cfg in enumerate(cfgs):
         await pg.evaluate(ADD, [snap, cfg, f"k{i}"])
     await asyncio.sleep(1.0)
@@ -45,7 +45,7 @@ async def test_non_admin_sees_no_settings(state, server):
     pg = await _open(server)
     try:
         await pg.evaluate(MOCK.replace("is_admin: true", "is_admin: false"), snap)
-        await _until(pg, "Als Nächstes")
+        await _until(pg, "▦ Kacheln")
         await pg.evaluate("q('[data-a=v2tab][data-v=rooms]').click()")
         t = await _until(pg, "Einstellungen ändern nur Administratoren")
         assert await pg.evaluate("!q('[data-a=v2rtab]') && !q('[data-a=v2lvl]')")
