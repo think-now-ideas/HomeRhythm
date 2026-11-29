@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.10.1";
+export const V2_VERSION = "0.10.2";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -119,7 +119,7 @@ const CSS = `
   .v2 pre.code{background:var(--v2soft);border-radius:8px;padding:8px 10px;font-size:12.5px;overflow:auto}
   .v2 .rlist .tag{font-size:10px;padding:0 6px;flex:none}.v2 .rlist button{overflow:hidden}.v2 .rlist button .rn{white-space:normal}
   .v2.rc2 .tile{cursor:pointer;border:0;padding:0;box-shadow:none;background:none}.v2 .rc2ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.v2 .rc2ctl b{min-width:52px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
-  .v2 .v2hint{margin:0 0 10px}.v2 .v2hint .foreign,.v2 .v2hint .warnbox{margin:0}
+  .v2 .vbtn:disabled{opacity:.45;cursor:default}.v2 .v2hint{margin:0 0 10px}.v2 .v2hint.tip .hintrow{background:var(--v2soft)}.v2 .olp{color:#a15c00;white-space:nowrap}.v2 .bsw{display:inline-flex;gap:4px;margin-left:10px}.v2 .bsw button{font:inherit;font-size:12px;border:1px solid var(--v2line);background:none;color:var(--primary-text-color);border-radius:12px;padding:1px 9px;cursor:pointer}.v2 .bsw button.on{background:var(--primary-color);color:#fff;border-color:var(--primary-color)}.v2 .v2hint .foreign,.v2 .v2hint .warnbox{margin:0}
   .v2.narrow .rgrid{grid-template-columns:1fr}.v2.narrow .rlist{display:none}.v2.narrow .pdt{grid-template-columns:78px minmax(0,1fr)}
 `;
 
@@ -128,6 +128,14 @@ const num = (v, d = 1) => (v == null || v === "" || isNaN(v) ? "–" : Number(v)
 const hm = (iso) => { if (!iso) return ""; const d = new Date(iso); return d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }); };
 /** Schrittnummern aus dem v1-Editor („4 · Bedienteile“) weglassen – in UI v2 stehen die Teile in Reitern. */
 const noStep = (h) => h.replace(/<h3 class="step"><b>\d+<\/b>\s*·\s*/g, '<h3 class="step">').replace(/<h3 class="step">\s*·\s*/g, '<h3 class="step">');
+/** 0.10.2: „heute 08:09“, „gestern 08:09“, „morgen 07:00“, „Fr 16:39“ */
+const when = (iso, nowIso) => {
+  if (!iso) return "";
+  const t = new Date(iso), n = new Date(nowIso || Date.now()), d0 = new Date(n); d0.setHours(0, 0, 0, 0);
+  const dd = Math.floor((new Date(t).setHours(0, 0, 0, 0) - d0.getTime()) / 864e5);
+  const day = dd === 0 ? "heute" : dd === -1 ? "gestern" : dd === 1 ? "morgen" : t.toLocaleDateString("de-DE", { weekday: "short" });
+  return `${day} ${hm(iso)}`;
+};
 const num0 = (v) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 });
 const minHm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -184,6 +192,10 @@ const M = {
       if (this._stuck(r).length) out.act.push({ c: "r", t: "übernimmt nicht", n: r.name, d: this._stuckWhy(r), a: ["v2room", r.id] });
       else if (this._radioYellow(r).length) out.look.push({ c: "o", t: "Funk", n: r.name, d: this._attentionWhy(r), a: ["v2room", r.id] });
       for (const h of r.hints || []) out.look.push({ c: "o", t: "fremd", n: r.name, d: h.text, a: ["v2room", r.id] });
+      // 0.10.2: lange Hand-Änderung über dem Plan, regelmäßiges Drehen von Hand (nur Tipp)
+      const ml = r.manual_long;
+      if (ml) out.look.push({ c: "h", t: "Hand", n: r.name, d: `${when(ml.since, d.now)} von Hand auf ${num(ml.temperature)} ° – Plan wäre ${ml.plan_temperature == null ? "aus" : `${ml.plan_level || ""} ${num(ml.plan_temperature)} °`}. Zurück zum Plan?`, a: ["v2room", r.id] });
+      for (const tp of r.tips || []) out.look.push({ c: "g", t: "Tipp", n: r.name, d: tp.text, a: ["v2room", r.id] });
       if (r.kind_hint) out.tidy.push({ c: "o", t: "Art", n: r.name, d: "Art passt nicht zu den Thermostaten", a: ["v2room", r.id] });
       for (const c of r.climates || []) {  // 0.10.0: Thermostat auf „auto“ (eigener Wochenplan im Gerät)
         const au = c.auto;
@@ -238,7 +250,7 @@ const M = {
     const gas = prev ? null : this._v2Gas();
     if (gas && gas.hasData) {
       const eur = gas.today * gas.f * (e.gas_ct || 0) / 100;
-      facts.unshift(`<div><small>Gas heute</small><b>${num(gas.today)} m³ · ≈ ${num(gas.today * gas.f, 0)} kWh · ${num(eur, 2)} €</b></div><div><small>gestern</small><b>${num(gas.yest)} m³</b></div>`);
+      facts.unshift(`<div><small>Gas heute</small><b>${num(gas.today)} m³ · ≈ ${num(gas.today * gas.f, 0)} kWh · ${num(eur, 2)} €</b></div><div><small>gestern</small><b>${num(gas.yest)} m³</b></div>${e.heat_cost_gas != null ? `<div title="Gaspreis ÷ Wirkungsgrad der Therme"><small>Wärme aus Gas</small><b>≈ ${num(e.heat_cost_gas)} ct/kWh</b></div>` : ""}`);
     } else if (e.gas && e.gas.heating && e.gas.heating.problem) {
       facts.unshift(`<div><small>Gas</small><b class="warnc" title="${esc(e.gas.heating.problem)}">Sensor prüfen ⚠</b></div>`);
     }
@@ -468,14 +480,20 @@ const M = {
   _v2Rooms(narrow) {
     const st = this._v2State(), d = this._data;
     const rooms = d.rooms.filter((r) => (r.climates || []).length || (r.ac_entities || []).length);
-    if (!rooms.length) return `<div class="soon">Noch keine Räume. Räume legst du vorerst in <button class="vbtn" data-a="uiset" data-v="v1">UI v1</button> an.</div>`;
+    const add = this._admin ? `<button class="vbtn" style="margin-top:8px;width:100%" data-a="add" data-v="">+ Raum</button>` : "";
+    if (st.newRoom && this._editor && this._editor.isNew) {  // 0.10.2: neuer Raum als Seite
+      const list = rooms.map((q) => `<button data-a="v2room" data-v="${esc(q.id)}"><span class="ic"></span><span class="rn">${esc(q.name)}</span></button>`).join("");
+      return narrow ? this._v2NewRoom(narrow) : `<div class="rgrid"><nav class="rlist" aria-label="Räume">${list}<button class="on"><span class="ic">＋</span><span class="rn">Neuer Raum</span></button></nav><div>${this._v2NewRoom(narrow)}</div></div>`;
+    }
+    st.newRoom = false;
+    if (!rooms.length) return `<div class="soon">Noch keine Räume.${add ? ` ${add}` : ""}</div>`;
     if (!rooms.some((r) => r.id === st.room)) st.room = rooms[0].id;
     const r = rooms.find((x) => x.id === st.room);
     const list = this._grouped(rooms).map((g) => `${g.name ? `<div class="fl">${esc(g.name.toUpperCase())}</div>` : ""}${g.rooms.map((q) => {
       const tag = this._v2RoomTag(q), heat = (q.climates || []).some((c) => c.hvac_action === "heating");
       return `<button data-a="v2room" data-v="${esc(q.id)}" class="${q.id === r.id ? "on" : ""}"><span class="ic">${heat ? "🔥" : ""}</span><span class="rn">${esc(q.name)}</span>${tag && tag[0] !== "g" ? `<span class="tag ${tag[0]}" title="${esc(tag[1])}">!</span>` : ""}<small>${num((q.climate || {}).current_temperature)}°</small></button>`;
     }).join("")}`).join("");
-    return `<div class="rgrid"><nav class="rlist" aria-label="Räume">${list}</nav><div>${this._v2Room(r, narrow)}</div></div>`;
+    return `<div class="rgrid"><nav class="rlist" aria-label="Räume">${list}${add}</nav><div>${this._v2Room(r, narrow)}</div></div>`;
   },
 
   /** Einstellungen eines Raums = eingebetteter Editor von UI v1 (gleiche Felder, gleiche Handler, gesammelt speichern). */
@@ -490,7 +508,7 @@ const M = {
   _v2Leave() {
     if (this._v2Dirty() && !confirm("Ungespeicherte Änderungen verwerfen?")) return false;
     if (this._editor && this._editor.v2) this._editor = null;
-    const st = this._v2State(); st.sel = null; st.saveErr = "";
+    const st = this._v2State(); st.sel = null; st.saveErr = ""; st.newRoom = false;
     return true;
   },
   /** Fokus in einem Eingabefeld von UI v2 → Aktualisierung aufschieben. */
@@ -512,8 +530,8 @@ const M = {
         <button class="vbtn pri" data-a="ctl" data-v="${esc(r.id)}">${this._v2Ico(r)} Bedienen</button></div>
       <div class="rnow"><span class="big">${num(c.current_temperature)} °</span><span class="s">Soll</span><b>${res.hvac_mode === "off" ? "aus" : `${num(res.temperature)} °`}</b>${this._v2Lvl(r)}<span class="s">${esc(why)}${heat ? " · heizt gerade" : ""}</span>
         ${r.manual ? `<button class="vbtn" data-a="clear" data-v="${esc(r.id)}">Zurück zum Plan</button>` : ""}</div>
-      ${(r.hints || []).length || r.kind_hint ? `<div class="v2hint">${this._foreignHtml(r)}</div>` : ""}${this._stuck(r).length ? `<div class="v2hint">${this._stuckHtml(r)}</div>` : ""}
-      ${this._v2Band(r, narrow, h)}
+      ${(r.hints || []).length || r.kind_hint ? `<div class="v2hint">${this._foreignHtml(r)}</div>` : ""}${this._stuck(r).length ? `<div class="v2hint">${this._stuckHtml(r)}</div>` : ""}${this._v2TipsHtml(r)}
+      ${this._v2BandAny(r, narrow, h)}
       <div class="sumrow">${sums ? `<div>Letzte 24 h geheizt <b>${num(sums.h24)} h</b></div><div>heute <b>${num(sums.today)} h</b></div>` : `<div>Verlauf wird geladen …</div>`}${(() => {
         const sh = this._v2GasShare(r);
         return sh ? `<div title="Haus-Gas heute, verteilt nach der Heizzeit aller Räume – grobe Schätzung">Gas heute <b>≈ ${num(sh.m3)} m³</b> (≈ ${num(sh.m3 * sh.f, 0)} kWh · ${num(sh.pct, 0)} % des Hauses)</div>` : "";
@@ -544,6 +562,7 @@ const M = {
             <option value="0" ${room.linked === false ? "selected" : ""}>einzeln – jedes eigene Hand-Änderung</option></select></label></div>` : ""}
           ${room.kind === "direct" ? `<label class="hint" style="display:flex;gap:6px;align-items:flex-start;margin-top:8px"><input type="checkbox" data-a="field" data-f="keep_device_mode" ${room.keep_device_mode ? "checked" : ""}> <span>Thermostat-Modus nicht ändern – „auto“ (eigener Wochenplan im Gerät) ist gewollt. Sonst stellt HomeRhythm ein Thermostat auf „auto“ zurück auf Heizen (höchstens 3× in 24 h).</span></label>` : ""}
           <button class="btn" style="margin-top:6px" data-a="allthermo">${ed.all ? "Nur Thermostate dieser Art im Bereich zeigen" : "Alle Thermostate zeigen"}</button></div>
+        <div class="v2box"><h3>Ventil</h3>${(r.climates || []).filter((c) => !c.gone).map((c) => `<div style="margin-bottom:6px"><b>${esc(c.name)}</b>${this._heatHtml(c.heat) || `<div class="vhint">noch keine Angabe</div>`}</div>`).join("") || `<div class="none">keine Thermostate</div>`}</div>
         <div class="v2box"><h3>Raumtemperatur jetzt</h3>${this._rtHtml(r)}<hr style="border:0;border-top:1px solid var(--v2line);margin:10px 0">${noStep(this._rtEditorHtml(room))}</div>
         <div class="v2box">${noStep(this._ctlEditorHtml(room))}</div>
         <div class="v2box"><h3>Luftfeuchte</h3>${this._humHtml(room)}</div></div>`;
@@ -559,6 +578,118 @@ const M = {
         <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" data-a="field" data-f="enabled" ${room.enabled ? "checked" : ""}> HomeRhythm steuert diesen Raum</label>
         ${this._admin ? `<div style="margin-top:10px"><button class="btn warn" data-a="delete">Raum entfernen</button></div>` : ""}</div>
       <div class="v2box" style="grid-column:1/-1"><h3>Von außen geändert${(r.foreign || []).length ? ` (${r.foreign.length})` : ""}</h3>${foreign || `<div class="none">nichts in letzter Zeit</div>`}</div></div>`;
+  },
+
+  // ---------------------------------------------------------------- 0.10.2: Tipps, lange Hand-Änderung
+  /** Kästen auf der Raum-Seite: Hand-Änderung läuft lange über dem Plan · wird regelmäßig von Hand verstellt (nur Tipp). */
+  _v2TipsHtml(r) {
+    const d = this._data, out = [], ml = r.manual_long;
+    if (ml) out.push(`<div class="v2hint"><div class="hintrow"><span>✋ Seit ${esc(when(ml.since, d.now))} von Hand auf <b>${num(ml.temperature)} °</b> – nach Plan wäre jetzt ${ml.plan_temperature == null ? "aus" : `${esc(ml.plan_level || "")} ${num(ml.plan_temperature)} °`}. Die Hand-Änderung gilt noch bis ${esc(when(ml.until, d.now))}.</span>
+      <span class="hbtns"><button class="btn sm" data-a="clear" data-v="${esc(r.id)}">Zurück zum Plan</button></span></div></div>`);
+    for (const tp of r.tips || []) out.push(`<div class="v2hint tip"><div class="hintrow"><span>💡 ${esc(tp.text)}</span>
+      <span class="hbtns">${this._admin ? `<button class="btn sm" data-a="v2rtab" data-v="plan">Plan ansehen</button><button class="btn sm" data-a="dismiss" data-v="${esc(tp.id)}">ausblenden</button>` : ""}</span></div></div>`);
+    return out.join("");
+  },
+
+  // ---------------------------------------------------------------- 0.10.2: Verlauf 3 / 7 Tage
+  /** Zeitband (gestern–morgen) oder Verlauf über 3 / 7 Tage – Wahl je Gerät gemerkt. */
+  _v2BandAny(r, narrow, h) {
+    const days = [1, 3, 7].includes(this._pref("v2BandDays", 1)) ? this._pref("v2BandDays", 1) : 1;
+    const sw = `<span class="bsw" role="group" aria-label="Zeitraum">${[[1, narrow ? "±12 h" : "gestern–morgen"], [3, "3 Tage"], [7, "7 Tage"]].map(([n, l]) => `<button data-a="v2bdays" data-v="${n}" class="${days === n ? "on" : ""}">${l}</button>`).join("")}</span>`;
+    if (days === 1) return this._v2Band(r, narrow, h, sw);
+    return this._v2LongBand(r, narrow, days, this._v2HistN(r, days), sw);
+  },
+  /** HA-Verlauf über n Tage (Ist, Soll, heizt), 5 Min. zwischengespeichert. */
+  _v2HistN(r, days) {
+    const st = this._v2State(), key = `${r.id}|${days}`, cache = (st.histN = st.histN || {});
+    const ents = (r.climates || []).map((c) => c.entity_id);
+    if (!ents.length) return null;
+    if (cache[key] && Date.now() - cache[key].at < 300000) return cache[key].h;
+    if (!cache[key] || !cache[key].loading) {
+      cache[key] = { ...(cache[key] || {}), loading: true };
+      const end = new Date(this._data.now), start = new Date(end.getTime() - days * 864e5);
+      this._ws({ type: "history/history_during_period", start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: ents,
+        minimal_response: false, no_attributes: false, significant_changes_only: false })
+        .then((res) => { cache[key] = { h: this._v2HistParse(res, ents, start, end), at: Date.now() }; this._render(); },
+          () => { cache[key] = { h: { ist: [], heat: [], soll: [], start: start.getTime(), end: end.getTime() }, at: Date.now() }; this._render(); });
+    }
+    return cache[key].h || null;
+  },
+  _v2LongBand(r, narrow, days, h, sw) {
+    const d = this._data, nowMs = new Date(d.now).getTime(), lo = nowMs - days * 864e5;
+    const W = Math.max(300, Math.round((this.clientWidth || 900) - (narrow ? 24 : 260))), L = 32, R = 8, top = 6, chartH = narrow ? 110 : 130;
+    const heatY = top + chartH + 8, axY = heatY + 30, H = axY + 8;
+    const head = `<div class="bandh"><b style="color:var(--primary-text-color)">Letzte ${days} Tage</b>${sw}<span class="sp"></span>
+      <span class="lg"><i style="background:var(--v2sub);height:2px"></i>Soll</span><span class="lg"><i style="background:var(--primary-text-color);height:2px"></i>Ist</span><span class="lg"><i style="background:#e8833a"></i>heizt</span></div>`;
+    if (!h) return `<div class="band">${head}<div class="expl">Verlauf wird geladen …</div></div>`;
+    if (!h.ist.length && !h.soll.length) return `<div class="band">${head}<div class="expl">Für diesen Zeitraum ist kein Verlauf aufgezeichnet.</div></div>`;
+    const x = (ms) => L + (ms - lo) / (nowMs - lo) * (W - L - R);
+    const temps = h.ist.map((p) => p[1]).concat(h.soll.map((p) => p[1]).filter((v) => v != null));
+    const tMin = Math.floor(Math.min(16, ...temps) - 0.5), tMax = Math.ceil(Math.max(22, ...temps) + 0.5);
+    const y = (t) => top + chartH - (t - tMin) / (tMax - tMin) * chartH;
+    const g = [];
+    for (let t = Math.ceil(tMin / 2) * 2; t <= tMax; t += 2) g.push(`<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--v2line)"/><text x="${L - 4}" y="${y(t) + 4}" font-size="11" text-anchor="end" fill="var(--v2sub)">${t}°</text>`);
+    // Tagesgrenzen und Beschriftung
+    const d0 = new Date(lo); d0.setHours(0, 0, 0, 0);
+    for (let t = d0.getTime(); t < nowMs; t += 864e5) {
+      const dt = new Date(t), mid = Math.max(lo, t) + Math.min(864e5, nowMs - Math.max(lo, t)) / 2;
+      if (t > lo) g.push(`<line x1="${x(t).toFixed(1)}" x2="${x(t).toFixed(1)}" y1="${top}" y2="${heatY + 10}" stroke="var(--v2line)"/>`);
+      if (Math.min(t + 864e5, nowMs) - Math.max(lo, t) >= 12 * 3600e3 || t >= new Date(nowMs).setHours(0, 0, 0, 0)) g.push(`<text x="${x(mid).toFixed(1)}" y="${axY}" font-size="11" text-anchor="middle" fill="var(--v2sub)">${esc(dt.toLocaleDateString("de-DE", narrow && days > 3 ? { weekday: "short" } : { weekday: "short", day: "numeric", month: "numeric" }))}</text>`);
+    }
+    // Soll als Stufenlinie (grau gestrichelt), Ist als Linie
+    const step = (pts, last) => { const o = []; pts.forEach(([t, v], i) => { if (v == null) return; if (i && pts[i - 1][1] != null) o.push(`${x(t).toFixed(1)},${y(pts[i - 1][1]).toFixed(1)}`); o.push(`${x(t).toFixed(1)},${y(v).toFixed(1)}`); }); if (last != null && o.length) o.push(`${x(nowMs).toFixed(1)},${y(last).toFixed(1)}`); return o.join(" "); };
+    const sl = h.soll.filter((p) => p[1] != null);
+    if (sl.length) g.push(`<polyline fill="none" stroke="var(--v2sub)" stroke-width="1.5" stroke-dasharray="4 3" points="${step(h.soll, sl[sl.length - 1][1])}"/>`);
+    if (h.ist.length) g.push(`<polyline fill="none" stroke="var(--primary-text-color)" stroke-width="1.6" points="${step(h.ist, h.ist[h.ist.length - 1][1])}"/>`);
+    g.push(`<text x="${L - 4}" y="${heatY + 9}" font-size="10" text-anchor="end">🔥</text><rect x="${L}" y="${heatY}" width="${W - L - R}" height="10" fill="var(--v2soft)"/>`);
+    let on = 0;
+    h.heat.forEach(([a, b]) => { const a1 = Math.max(a, lo); if (b > a1) { on += b - a1; g.push(`<rect x="${x(a1).toFixed(1)}" y="${heatY}" width="${Math.max(1, x(b) - x(a1)).toFixed(1)}" height="10" fill="#e8833a"/>`); } });
+    return `<div class="band">${head}<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Verlauf ${esc(r.name)} ${days} Tage">${g.join("")}</svg>
+      <div class="expl">In ${days} Tagen ${num(on / 3600e3)} h geheizt (≈ ${num(on / 3600e3 / days)} h am Tag). Soll und Ist aus dem Verlauf von Home Assistant.</div></div>`;
+  },
+
+  // ---------------------------------------------------------------- 0.10.2: neuer Raum als Seite
+  /** Neuer Raum: Name, Bereich, Thermostate – „Anlegen“ speichert und öffnet die Raum-Seite mit allen Reitern. */
+  _v2NewRoom(narrow) {
+    const st = this._v2State(), ed = this._editor, room = ed.room, d = this._data, sh = this._v2Shared || {};
+    const areaOpts = `<option value="">– kein Bereich –</option>` + d.areas.map((a) => `<option value="${esc(a.id)}" ${a.id === room.area_id ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+    const kinds = (sh.RT_KINDS || []).map(([k, n]) => `<button class="seg big ${room.kind === k ? "on" : ""}" data-a="rtkind" data-v="${k}">${esc(n)}</button>`).join("");
+    const n = room.climate_entities.length + room.ac_entities.length, err = st.saveErr || ed.error || "";
+    const lv = (k) => esc((d.level_names || {})[k] || k);
+    return `<div class="rhead">${narrow ? `<button class="vbtn" data-a="v2newcancel">‹ zurück</button>` : ""}<h2>Neuer Raum</h2></div>
+      <p class="vhint">Name, Bereich und Thermostate wählen, dann „Anlegen“. Plan, Regeln, Raumtemperatur und alles Weitere stellst du danach in den Reitern des Raums ein.</p>
+      <div class="v2set"><div class="v2box"><h3>Raum</h3><div class="grid2"><label>Name<input type="text" value="${esc(room.name)}" data-a="field" data-f="name" placeholder="z. B. Küche"></label>
+          <label>Bereich in Home Assistant<select class="inp" data-a="field" data-f="area_id">${areaOpts}</select></label></div>
+          <div class="hint">Mit Bereich schlägt HomeRhythm die Thermostate des Bereichs vor.</div></div>
+        <div class="v2box"><h3>Thermostate</h3><div class="pills">${kinds}</div><div class="hint">${(sh.RT_KIND_HINT || {})[room.kind] || ""}</div>
+          <div class="ths">${this._thermoHtml(room)}</div>
+          <button class="btn" style="margin-top:6px" data-a="allthermo">${ed.all ? "Nur Thermostate dieser Art im Bereich zeigen" : "Alle Thermostate zeigen"}</button></div>
+        <div class="v2box" style="grid-column:1/-1"><h3>Startplan</h3><div class="vhint">Mo–Fr ${lv("nacht")} bis 5:30, ${lv("komfort")} 6–8 und 17–22 Uhr · Sa/So ${lv("komfort")} 7:30–22:30 · sonst ${lv(room.default_level)}. Ändern nach dem Anlegen im Reiter Plan.</div></div></div>
+      <div class="save"><b>Neuer Raum</b>${err ? `<span class="err">${esc(err)}</span>` : n ? "" : `<span class="err">mindestens ein Thermostat wählen</span>`}<span class="sp"></span>
+        <button class="vbtn" data-a="v2newcancel">Abbrechen</button><button class="vbtn pri" data-a="v2newsave" ${n ? "" : "disabled"}>Anlegen</button></div>`;
+  },
+  _v2NewRoomStart(areaId) {
+    const st = this._v2State();
+    if (!this._v2Leave()) return;
+    const room = this._editorRoom(null, areaId || null);
+    this._editor = { room, error: null, preview: null, v2: true, isNew: true, orig: "" };
+    st.newRoom = true; st.tab = "rooms"; st.mel = false; st.saveErr = "";
+    this._render();
+  },
+  async _v2NewRoomSave() {
+    const st = this._v2State(), ed = this._editor;
+    if (!ed || !ed.isNew) return;
+    const room = JSON.parse(JSON.stringify(ed.room));
+    room.levels = Object.fromEntries(Object.entries(room.levels).map(([k, v]) => [k, Number(v)]));
+    try {
+      const res = await this._ws({ type: "home_rhythm/room/save", room });
+      this._editor = null; st.newRoom = false; st.saveErr = ""; st.days = {};
+      st.room = res && res.id; st.rtab = "plan";
+      await this._fetch();
+    } catch (err) {
+      st.saveErr = (err && err.message) || "Anlegen fehlgeschlagen";
+    }
+    this._render();
   },
 
   // ---------------------------------------------------------------- Verlauf (HA-History) für Ist und „heizt“
@@ -580,7 +711,7 @@ const M = {
   },
   /** Kompakte HA-Antwort → Ist-Punkte des ersten Thermostats und Zeiträume, in denen eines heizt (ms). */
   _v2HistParse(res, ents, start, end) {
-    const s0 = start.getTime(), e0 = end.getTime(), ist = [], spans = [];
+    const s0 = start.getTime(), e0 = end.getTime(), ist = [], spans = [], soll = [];
     ents.forEach((eid, i) => {
       const rows = (res && res[eid]) || [];
       let attrs = {}, on = null;
@@ -588,6 +719,7 @@ const M = {
         const t = Math.max(s0, Math.round((x.lu || x.last_updated_ts || 0) * 1000) || Date.parse(x.last_updated || 0));
         attrs = x.a || x.attributes || attrs;
         if (i === 0 && attrs.current_temperature != null) ist.push([t, Number(attrs.current_temperature)]);
+        if (i === 0) soll.push([t, (x.s || x.state) === "off" || attrs.temperature == null ? null : Number(attrs.temperature)]);  // 0.10.2: für 3/7 Tage
         const heating = (x.s || x.state) !== "off" && attrs.hvac_action === "heating";
         if (heating && on == null) on = t;
         if (!heating && on != null) { spans.push([on, t]); on = null; }
@@ -597,7 +729,7 @@ const M = {
     spans.sort((a, b) => a[0] - b[0]);
     const heat = [];
     for (const sp of spans) { const l = heat[heat.length - 1]; if (l && sp[0] <= l[1]) l[1] = Math.max(l[1], sp[1]); else heat.push([...sp]); }
-    return { ist, heat, start: s0, end: e0 };
+    return { ist, heat, soll, start: s0, end: e0 };
   },
   _v2HeatSums(h) {
     const mid = new Date(this._data.now); mid.setHours(0, 0, 0, 0);
@@ -607,7 +739,7 @@ const M = {
 
   // ---------------------------------------------------------------- Zeitband gestern–morgen
   _v2DayType(dt) { const w = dt.getDay(); return w === 6 ? "sa" : w === 0 ? "so" : "wd"; },
-  _v2Band(r, narrow, h) {
+  _v2Band(r, narrow, h, sw = "") {
     const st = this._v2State(), d = this._data, COLORS = this.constructor.__hrColors || {};
     const now = new Date(d.now), nowMs = now.getTime(), span = narrow ? 12 : 24;
     const W = Math.max(300, Math.round((this.clientWidth || 900) - (narrow ? 24 : 260))), L = 32, R = 8;
@@ -692,7 +824,7 @@ const M = {
       const ev = evs[e.i];
       expl = `<div class="expl ${ev.k === "h" ? "" : "o"}"><b>${ev.k === "h" ? "Von Hand" : "Von außen geändert"}:</b> ${esc(ev.text)}</div>`;
     }
-    return `<div class="band"><div class="bandh"><b style="color:var(--primary-text-color)">${narrow ? "Letzte und nächste 12 Stunden" : "Gestern bis morgen"}</b><span class="sp"></span>
+    return `<div class="band"><div class="bandh"><b style="color:var(--primary-text-color)">${narrow ? "Letzte und nächste 12 Stunden" : "Gestern bis morgen"}</b>${sw}<span class="sp"></span>
         <span class="lg"><i style="background:${COLORS.komfort}"></i>Soll-Stufe</span><span class="lg"><i style="background:var(--primary-text-color);height:2px"></i>Ist</span><span class="lg"><i style="background:#e8833a"></i>heizt</span></div>
       <svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Zeitband ${esc(r.name)}">${g.join("")}</svg>${expl}</div>`;
   },
@@ -780,6 +912,12 @@ const M = {
   /** Änderungen an Eingabefeldern (Zeit, Stufe, Standard-Stufe). */
   _v2Change(a, t) {
     const st = this._v2State(), r = this._data.rooms.find((q) => q.id === st.room);
+    // 0.10.2: neuer Raum – Bereich gewählt → Name und Thermostate des Bereichs vorschlagen (Art bleibt, wenn schon gewählt)
+    if (a === "field" && t.dataset.f === "area_id" && this._editor && this._editor.isNew) {
+      const old = this._editor.room, fresh = this._editorRoom(null, t.value || null);
+      if (old.name && old.name !== ((this._data.areas.find((x) => x.id === old.area_id) || {}).name || "")) fresh.name = old.name;  // selbst getippten Namen behalten
+      this._editor.room = fresh; this._render(); return true;
+    }
     // Einrichtung (unabhängig vom gewählten Raum)
     if (a === "v2eset") {
       const S = (st.edraft = st.edraft || { ...((this._data.energy || {}).settings || {}) });
@@ -853,6 +991,11 @@ const M = {
     const n = new Date(this._data.now), pos = (n.getHours() * 60 + n.getMinutes()) / 14.4;
     return `<div class="mini fmini" style="opacity:${it.enabled && !it.wait ? 1 : .45}">${cells}${marks}<s style="left:${pos}%"></s></div>`;
   },
+  /** 0.10.2: ⧉ – ein Gerät steckt auch in einem anderen Ablauf (gleiche Minute: der obere gewinnt). */
+  _v2FOlap(it) {
+    const ol = it.overlaps || [];
+    return ol.length ? ` · <span class="olp" title="Diese Geräte stecken auch in anderen Abläufen. Fallen zwei Schaltpunkte auf dieselbe Minute, gilt der Ablauf, der weiter oben steht.">⧉ auch in ${esc(ol.map((o) => o.name).join(", "))}</span>` : "";
+  },
   _v2FSwitch(it) {
     if (!this._admin) return "";
     return `<label class="fsw" title="Ablauf ein/aus"><input type="checkbox" data-a="fenabled" data-v="${esc(it.id)}" ${it.enabled ? "checked" : ""}><span>${it.enabled ? "an" : "aus"}</span></label>`;
@@ -862,12 +1005,12 @@ const M = {
     return `<div class="tile" role="button" tabindex="0" data-a="v2flow" data-v="${esc(it.id)}" style="${it.enabled ? "" : "opacity:.6"}">
       <span class="h"><button class="cico" data-a="v2fctl" data-v="${esc(it.id)}" title="Von Hand schalten" aria-label="${esc(it.name)} von Hand schalten">${esc(it.icon || "⏱")}</button><b>${esc(it.name)}</b><span class="sp"></span>${tag ? `<span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}${this._v2FSwitch(it)}</span>
       <span class="why">${esc(this._v2FWhy(it))}</span>${it.type === "plan" ? this._v2FMini(it) : ""}
-      <span class="f"><span>${it.type === "plan" ? `${n} Gerät${n === 1 ? "" : "e"}` : `${(it.steps || []).length} Schritt${(it.steps || []).length === 1 ? "" : "e"}`}${it.cond_text ? ` · nur wenn ${esc(it.cond_text)}` : ""}</span><span>${last ? `zuletzt ${esc(hm(last.at))} ${last.ok ? "✓" : "✗"}` : ""}</span></span></div>`;
+      <span class="f"><span>${it.type === "plan" ? `${n} Gerät${n === 1 ? "" : "e"}` : `${(it.steps || []).length} Schritt${(it.steps || []).length === 1 ? "" : "e"}`}${it.cond_text ? ` · nur wenn ${esc(it.cond_text)}` : ""}${this._v2FOlap(it)}</span><span>${last ? `zuletzt ${esc(hm(last.at))} ${last.ok ? "✓" : "✗"}` : ""}</span></span></div>`;
   },
   _v2FRow(it) {
     const tag = this._v2FTag(it);
     return `<div class="rv" role="button" tabindex="0" data-a="v2flow" data-v="${esc(it.id)}" style="${it.enabled ? "" : "opacity:.6"}"><button class="cico" data-a="v2fctl" data-v="${esc(it.id)}" title="Von Hand schalten" aria-label="${esc(it.name)} von Hand schalten">${esc(it.icon || "⏱")}</button>
-      <span><b>${esc(it.name)}</b>${tag ? ` <span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}</span><span class="w" style="grid-column:span 3"><span class="why">${esc(this._v2FWhy(it))}</span></span>
+      <span><b>${esc(it.name)}</b>${tag ? ` <span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}${this._v2FOlap(it)}</span><span class="w" style="grid-column:span 3"><span class="why">${esc(this._v2FWhy(it))}</span></span>
       ${it.type === "plan" ? this._v2FMini(it) : `<span></span>`}<span>${this._v2FSwitch(it)}</span></div>`;
   },
   _v2Flows(narrow) {
@@ -1011,6 +1154,10 @@ const M = {
       if (Math.abs(x(t) - x(nowMs)) < 42) continue;
       const dt = new Date(t);
       g.push(`<text x="${x(t).toFixed(1)}" y="${axY}" font-size="11" text-anchor="middle" fill="var(--v2sub)">${String(dt.getHours()).padStart(2, "0")}:00</text>`);
+    }
+    if (this._v2Prev()) {  // 0.10.2: blaue Vorschau-Linie wie im Raum-Zeitband
+      const pv = new Date(`${this._tlDay()}T00:00:00`).getTime() + this._selMin() * 60e3;
+      if (pv > lo && pv < hi) g.push(`<line x1="${x(pv)}" x2="${x(pv)}" y1="${top}" y2="${axY - 12}" stroke="#1976d2" stroke-width="2" stroke-dasharray="4 3"/><text x="${x(pv) + 4}" y="${top + 10}" font-size="11" fill="#1976d2">Vorschau</text>`);
     }
     g.push(`<line x1="${x(nowMs)}" x2="${x(nowMs)}" y1="${top}" y2="${axY - 12}" stroke="var(--v2err)" stroke-width="2"/><text x="${x(nowMs)}" y="${axY}" font-size="11" font-weight="600" text-anchor="middle" fill="var(--v2err)">jetzt</text>`);
     const H = axY + 8;
@@ -1216,6 +1363,10 @@ const M = {
       case "v2flow": st.tab = "flows"; st.flow = v; st.mel = false; this._render(); return true;
       case "ctl": e.stopPropagation(); this._qOpenRoom(v); return true;
       case "v2rtab": st.rtab = v; st.ev = null; this._render(); return true;
+      case "v2bdays": this._setPref("v2BandDays", Number(v)); this._render(); return true;  // 0.10.2
+      case "add": if (!this._admin) return true; this._v2NewRoomStart(v); return true;  // 0.10.2: neuer Raum als Seite statt Fenster
+      case "v2newsave": this._v2NewRoomSave(); return true;
+      case "v2newcancel": this._editor = null; st.newRoom = false; st.saveErr = ""; this._render(); return true;
       case "v2seg": st.ev = { room: st.room, seg: true, i: Number(v) }; this._render(); return true;
       case "v2ev": st.ev = { room: st.room, seg: false, i: Number(v) }; this._render(); return true;
       case "v2lvl": case "v2sel": case "v2gap": case "v2segdel": case "v2linked": case "v2undo": case "v2save": return this._v2PlanClick(a, v);

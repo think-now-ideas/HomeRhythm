@@ -1,7 +1,7 @@
 """Konstanten für HomeRhythm."""
 
 DOMAIN = "home_rhythm"
-VERSION = "0.10.1"
+VERSION = "0.10.2"
 
 CONF_SEASON_ENTITY = "season_entity"
 CONF_WINTER_VALUES = "winter_values"
@@ -88,6 +88,8 @@ STUCK_SECONDS_SLOW = 1200
 STARTUP_GRACE_SECONDS = 300
 # 0.10.0: Thermostat (Art „direkt“) auf „auto“ (eigener Wochenplan im Gerät) → zurück auf „heat“, höchstens so oft in 24 h
 AUTO_RESET_MAX = 3
+# 0.10.2: Hand-Änderung über dem Plan, die länger läuft, wird unter „Ansehen“ gezeigt (nur Hinweis, schaltet nichts)
+LONG_MANUAL_SECONDS = 3 * 3600
 
 # Reiter, mit denen die Karte öffnen kann
 START_TABS = ("overview", "heat", "flows", "devices", "radio", "setup")

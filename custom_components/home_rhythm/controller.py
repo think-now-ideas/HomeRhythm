@@ -30,6 +30,7 @@ from . import roomtemp as RT
 from .radio import RadioLog
 from .const import (
     AUTO_RESET_MAX,
+    LONG_MANUAL_SECONDS,
     CONF_HOLIDAY_AS,
     CONF_VACATION_AS,
     CONF_AWAY_TEMP,
@@ -1650,44 +1651,99 @@ class HomeRhythmController:
                 }
         return list(out.values())
 
-    def _recurring(self, entity_id: str) -> list[dict[str, Any]]:
-        """Fremde Änderungen, die an mindestens 3 Tagen etwa zur gleichen Uhrzeit kommen → vermutlich ein Zeitplan."""
+    def _recurring(self, entity_id: str, room: dict[str, Any] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Fremde Änderungen, die an mindestens 3 Tagen etwa zur gleichen Uhrzeit kommen.
+
+        0.10.2: Unterscheidung (Wunsch des Nutzers, 29.11.):
+        - **derselbe Wert** an mindestens 3 Tagen → vermutlich ein Zeitplan (im Gerät, in der Fritz!Box …) → Hinweis „fremd“
+        - **wechselnde Werte** ohne HA-Ursache → jemand dreht von Hand am Gerät; das ist in Ordnung → nur ein leiser Tipp
+        „auto“-Wechsel zählen hier nicht mit: die behandelt die „auto“-Rückstellung (0.10.0) mit eigener Meldung.
+        Rückgabe: (Hinweise, Tipps).
+        """
         cutoff = dt_util.now() - timedelta(days=14)
         entries = []
         for e in self.foreign_log.get(entity_id, []):
             t = dt_util.parse_datetime(e["at"])
-            if t and t >= cutoff and e["kind"] in ("device", "automation", "script"):
-                entries.append((t, e))
+            if not t or t < cutoff or e["kind"] not in ("device", "automation", "script"):
+                continue
+            if e["kind"] == "device" and str(e.get("value", "")).startswith("auto"):
+                continue
+            entries.append((t, e))
 
         def near(a: int, b: int) -> bool:
             d = abs(a - b) % 1440
             return min(d, 1440 - d) <= 15  # auch über Mitternacht
 
-        best: dict[tuple, tuple[set, int, dict]] = {}
+        best: dict[tuple, tuple[set, int, dict, list]] = {}
         for t, e in entries:
             key = (e["kind"], e.get("ref"))
-            days = {t2.date() for t2, e2 in entries if (e2["kind"], e2.get("ref")) == key and near(e2["minute"], e["minute"])}
+            group = [(t2, e2) for t2, e2 in entries if (e2["kind"], e2.get("ref")) == key and near(e2["minute"], e["minute"])]
+            days = {t2.date() for t2, _ in group}
             if len(days) >= 3 and (key not in best or len(days) > len(best[key][0])):
-                best[key] = (days, e["minute"], e)
-        hints = []
-        for (kind, ref), (days, minute, e) in best.items():
+                best[key] = (days, e["minute"], e, group)
+        hints, tips = [], []
+        for (kind, ref), (days, minute, e, group) in best.items():
             slot = int(round(minute / 15) * 15) % 1440
             hm = f"{slot // 60:02d}:{slot % 60:02d}"
-            if kind == "device":
-                text = f"Wird an {len(days)} Tagen gegen {hm} ohne HA-Ursache verstellt – vermutlich Zeitplan in der Fritz!Box oder am Gerät"
-            else:
+            if kind != "device":
                 text = f"„{e['name']}“ verstellt an {len(days)} Tagen gegen {hm}"
-            # ID ohne Uhrzeit: ein Hinweis je Quelle, bleibt ausgeblendet, auch wenn sich die Uhrzeit leicht verschiebt
-            hints.append({"id": f"rec:{entity_id}:{kind}:{ref or ''}", "entity_id": entity_id, "kind": "recurring", "text": text, "source": ref})
-        return hints
+                hints.append({"id": f"rec:{entity_id}:{kind}:{ref or ''}", "entity_id": entity_id, "kind": "recurring", "text": text, "source": ref})
+                continue
+            # Wert, der an den meisten Tagen vorkommt
+            per_value: dict[str, set] = {}
+            for t2, e2 in group:
+                per_value.setdefault(str(e2.get("value")), set()).add(t2.date())
+            value, vdays = max(per_value.items(), key=lambda kv: len(kv[1]))
+            de = lambda v: v.replace(".", ",")  # noqa: E731 – „22.5 °C“ → „22,5 °C“
+            if len(vdays) >= 3:
+                where = "in der Fritz!Box oder am Gerät" if (room or {}).get("kind") == "fritz" else "im Thermostat (Wochenplan) oder in einem System außerhalb von Home Assistant"
+                text = f"Wird an {len(vdays)} Tagen gegen {hm} auf {de(value)} gestellt, ohne dass Home Assistant es war – vermutlich ein Zeitplan {where}"
+                hints.append({"id": f"rec:{entity_id}:{kind}:{ref or ''}", "entity_id": entity_id, "kind": "recurring", "text": text, "source": ref})
+            else:
+                vals = sorted(per_value, key=lambda v: -len(per_value[v]))[:3]
+                text = f"Wird an {len(days)} Tagen gegen {hm} am Thermostat von Hand verstellt ({', '.join(de(v) for v in vals)}) – passt der Plan zu dieser Zeit?"
+                tips.append({"id": f"hand:{entity_id}:{hm}", "entity_id": entity_id, "kind": "hand_pattern", "text": text})
+        return hints, tips
 
     def hints_for(self, room: dict[str, Any]) -> list[dict[str, Any]]:
         out = []
         for eid in all_entities(room):
-            for h in self._users_of(eid) + self._recurring(eid):
+            for h in self._users_of(eid) + self._recurring(eid, room)[0]:
                 if h["id"] not in self.dismissed:
                     out.append(h)
         return out
+
+    def tips_for(self, room: dict[str, Any]) -> list[dict[str, Any]]:
+        """0.10.2: leise Tipps (z. B. „wird oft gegen 14:30 von Hand hochgedreht“) – keine Warnung."""
+        out = []
+        for eid in all_entities(room):
+            for h in self._recurring(eid, room)[1]:
+                if h["id"] not in self.dismissed:
+                    out.append(h)
+        return out
+
+    def long_manual(self, room_id: str, now: datetime | None = None) -> dict[str, Any] | None:
+        """0.10.2: Hand-Änderung liegt seit mindestens LONG_MANUAL_SECONDS über dem Plan → Hinweis mit „zurück zum Plan“.
+
+        Nur Anzeige, HomeRhythm schaltet nichts. „Über dem Plan“: höhere Temperatur oder heizt, obwohl der Plan „aus“ sagt.
+        """
+        m = self.manual.get(room_id) or next((v for k, v in self.manual.items() if k.startswith(f"{room_id}|")), None)
+        room = self.rooms.get(room_id)
+        if not m or not m.since or not room or m.hvac_mode == "off":
+            return None
+        now = now or dt_util.now()
+        if (now - m.since).total_seconds() < LONG_MANUAL_SECONDS:
+            return None
+        plan = E.evaluate(room, self.modes(), now, None, override=self.overrides.get(room_id))
+        if plan.hvac_mode == "heat" and (m.temperature is None or plan.temperature is None or m.temperature <= plan.temperature):
+            return None
+        return {
+            "since": m.since.isoformat(),
+            "until": m.until.isoformat(),
+            "temperature": m.temperature,
+            "plan_temperature": None if plan.hvac_mode == "off" else plan.temperature,
+            "plan_level": E.LEVEL_NAMES.get(plan.level, plan.level),
+        }
 
     async def async_set_start_tab(self, tab: str) -> None:
         if tab not in START_TABS:
@@ -2337,6 +2393,8 @@ class HomeRhythmController:
                     "climate": climate,
                     "energy": self.room_energy.get(room_id),
                     "hints": self.hints_for(room),
+                    "tips": self.tips_for(room),  # 0.10.2
+                    "manual_long": self.long_manual(room_id),  # 0.10.2
                     "kind_hint": self.kind_hint(room),
                     "humidity": self._humidity(room),
                     "devices": self.devices_of(room),

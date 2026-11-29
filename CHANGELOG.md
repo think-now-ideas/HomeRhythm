@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.10.2 – Hinweise mit Augenmaß, Verlauf 3/7 Tage, neuer Raum als Seite
+- **Hinweis „fremd gesteuert“ unterscheidet jetzt Zeitplan und Hand:** Stellt sich ein Thermostat an mindestens 3 Tagen etwa zur gleichen Zeit auf **denselben Wert**, ohne dass Home Assistant es war, bleibt es ein Hinweis („vermutlich ein Zeitplan …“, jetzt mit dem Wert). Wird dagegen mit **wechselnden Werten** am Gerät gedreht, ist das normales Bedienen von Hand – dann gibt es nur noch einen leisen **Tipp** unter „Ansehen“ („wird gegen 14:30 von Hand verstellt – passt der Plan?“), kein Etikett „fremd gesteuert“ mehr. Wechsel auf „auto“ zählen hier nicht mit (dafür gibt es seit 0.10.0 die eigene Meldung).
+- **Text passend zur Art:** Die Fritz!Box wird nur noch bei FRITZ!DECT-Thermostaten genannt; sonst „im Thermostat (Wochenplan) oder in einem System außerhalb von Home Assistant“.
+- **Lange Hand-Änderung:** Liegt eine Hand-Änderung seit mindestens 3 Stunden über dem Plan (wärmer oder heizt statt aus), zeigt UI v2 das unter „Ansehen“ und auf der Raum-Seite – mit Knopf „Zurück zum Plan“. HomeRhythm schaltet dabei nichts selbst.
+- **UI v2 – Raum:** Umschalter **gestern–morgen · 3 Tage · 7 Tage** am Zeitband (Ist, Soll und Heizzeiten aus dem HA-Verlauf, mit geheizten Stunden; Wahl je Gerät gemerkt). Im Reiter Geräte wieder der **Ventil-Zustand** je Thermostat (heizt/zu, % der letzten Stunde).
+- **UI v2 – Abläufe:** ⧉ „auch in …“ auf Kachel und Zeile, wenn Geräte auch in einem anderen Ablauf stecken. Die blaue **Vorschau-Linie** erscheint jetzt auch im Zeitband eines Ablaufs.
+- **UI v2 – Haus:** „Wärme aus Gas ≈ … ct/kWh“ in der Gas-Zeile (Gaspreis ÷ Wirkungsgrad).
+- **UI v2 – Neuer Raum als Seite:** „+ Raum“ (Raumliste und Einrichtung → Räume anlegen) öffnet eine Seite mit Name, Bereich und Thermostaten statt des Fensters aus UI v1; „Anlegen“ öffnet danach die Raum-Seite mit allen Reitern.
+
 ## 0.10.1 – „Heute“ im Haus
 - **UI v2 – Haus:** Rechts statt „Als Nächstes“ jetzt **„Heute“** mit allen Schaltungen des Tages – Heizung, Rollläden, Licht und Reaktionen zusammen, Linie „jetzt“, erledigte abgehakt (✓, Fehler ✗). **Erledigtes ausblendbar** („▸ 12 heute schon erledigt“ / „▾ ausblenden“), Filter Alle · Heizung · Rollläden · Licht · Reaktionen – beides je Gerät gemerkt. Eintrag antippen öffnet den Raum bzw. Ablauf. In der 🕐 Vorschau zeigt die Liste den gewählten Tag mit blauer Linie.
 - **Rechte Spalte zusammenklappbar** im Haus und in den Abläufen (› oben rechts; eingeklappt ein schmaler Streifen „‹ Heute“) – mehr Platz für Kacheln oder Zeilen. Je Ansicht und Gerät gemerkt.
