@@ -944,7 +944,7 @@
     async _init() {
       // 0.9.13: Fenster als <dialog> mit showModal() – liegen im „Top Layer“ des Browsers, also sicher über der
       // HA-Kopfleiste und werden von Abschnitten / Bearbeiten-Modus (transform, overflow) nicht abgeschnitten.
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card><div class="wrap" id="main"></div></ha-card><dialog id="dlg" class="hrdlg"></dialog><dialog id="tdlg" class="hrdlg"></dialog><dialog id="qdlg" class="hrdlg"></dialog><dialog id="fdlg" class="hrdlg"></dialog>`;
+      this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card><div class="wrap" id="main"></div></ha-card><dialog id="dlg" class="hrdlg"></dialog><dialog id="tdlg" class="hrdlg"></dialog><dialog id="qdlg" class="hrdlg"></dialog><dialog id="fdlg" class="hrdlg"></dialog><dialog id="gdlg" class="hrdlg"></dialog>`;
       this._watchDialogs();
       this.shadowRoot.addEventListener("click", (e) => this._onClick(e));
       this.shadowRoot.addEventListener("change", (e) => this._onChange(e));
@@ -1204,6 +1204,7 @@
         return;
       }
       // 0.10.0: UI v2 (eigene Datei, nachgeladen). Bis sie da ist: kurzer Hinweis; scheitert das Laden: UI v1.
+      if (this._uiVersion() !== "v3") { const g = this.shadowRoot.getElementById("gdlg"); if (g && g.firstElementChild) g.innerHTML = ""; }  // Gas-Fenster gehört zu UI v3
       if (this._uiVersion() === "v3" && !this._v2Failed) {  // 0.12.0: UI v3 (im selben Modul wie UI v2)
         if (HomeRhythmCard.prototype._v3Html) { this._tab = "overview"; main.innerHTML = this._v3Html({ WORDMARK, LOGO, COLORS, VERSION }); this._mountHistories(); if (this._v2After) this._v2After(); return; }
         this._loadV2();

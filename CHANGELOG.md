@@ -6,7 +6,7 @@
   - **Symbol = bedienen**, **Zeile = aufklappen** (Raum: Heute anders, Woche Mo–So, Verlauf 24 h / 3 / 7 Tage; Ablauf: Woche, letzte Einträge).
   - **✎ Bearbeiten** als eigener Modus mit blauer Leiste, Abbrechen und Speichern; darin die Reiter aus UI v2 (Raum: Plan · Regeln · Geräte · Klima · Mehr; Ablauf: Wann · Geräte · Mehr). Neuer Raum / neuer Ablauf öffnen ebenfalls diesen Modus.
   - Reiter **Haus · Einrichtung** (Einrichtung wie UI v2); „+ Raum“, „+ Ablauf“, „Aus HA übernehmen“ unter der Liste.
-  - **Gas** unter dem Kopf: heute m³ · kWh · €, gestern, Warmwasser, Wärmepreis; antippen = 2-Stunden-Balken (gestern bis jetzt). Im aufgeklappten Raum: Gas-Anteil heute.
+  - **Gas** als kleiner Knopf „🔥 Gas … m³“ neben „⚙ Ansicht“; antippen = Fenster mit heute (m³ · kWh · €), gestern, Warmwasser, Wärmepreis, 2-Stunden-Balken und Anteil je Raum; **Vergleich über 7 Tage, 30 Tage (je Tag) und 12 Monate (je Monat)** mit dem Zeitraum davor bzw. dem Vorjahr (Summe, Ø, ± %) aus der Langzeit-Statistik. Im aufgeklappten Raum: Gas-Anteil heute.
   - **Einrichtung → Anzeige & Raumkarten → „Oberfläche für alle“** (Admin): welche Oberflächen im Umschalter stehen und welche Standard ist (`home_rhythm/ui/set`). Raumkarten zeigen bei UI v3 die Ansicht von UI v2.
 - **„Gilt bis“ beim Bedienen:** Heizung zusätzlich „… Std.“ und „bis Uhrzeit“. Abläufe: nächster / **übernächster** Schaltpunkt (ersetzt „nächsten Schaltpunkt überspringen“), 1 / 2 Std., „… Std.“, „bis Uhrzeit“ – Schaltpunkte bis dahin werden ausgelassen, danach stellt HomeRhythm den Plan wieder her; übersteht Neustarts (`home_rhythm/flow/hold`, ohne Admin wie das Bedienen).
 - Entwürfe: „Eine Oberfläche (UI v3), Entwurf 4“, „Haus zeigt alles, Entwurf 2“.

@@ -94,20 +94,42 @@ async def test_v3_switch_settings(state, server):
         await _close(pg)
 
 
-async def test_v3_gas_line_and_share(state, server):
-    """Gas wieder sichtbar: Zeile unter dem Kopf (heute · gestern · €), aufgeklappt 2-Stunden-Balken; Anteil im aufgeklappten Raum."""
+async def test_v3_gas_button_dialog(state, server):
+    """Gas als kleiner Knopf „🔥 Gas … m³“ in der Ansicht-Zeile; antippen = Fenster (heute, gestern, €, 2-Stunden-Balken, Anteil je Raum); ✕ schließt."""
     snap = _with_flows(state[0])
     snap.setdefault("energy", {})["gas"] = {"heating": {"entity_id": "sensor.gas_heute", "name": "Gas", "unit": "m³", "problem": None}, "water": None, "kwh_per_m3": 10}
     snap["energy"]["gas_ct"] = 10
     pg = await _open(server)
     try:
         await _v3(pg, snap)
-        t = await _until(pg, "Gas heute")
-        assert "gestern" in t and "14,4 m³" in t
+        t = await _until(pg, "Gas 14,4 m³")
+        assert "gestern" not in await _txt(pg)  # keine eigene Zeile mehr
         await pg.evaluate("q('[data-a=v3gas]').click()")
         await asyncio.sleep(0.3)
-        assert await pg.evaluate("document.getElementById('c').shadowRoot.querySelectorAll('.v3gas .gbars i').length") >= 12
-        assert await pg.evaluate("JSON.parse(localStorage.getItem('home_rhythm_prefs')).v3GasOpen") is True
+        dlg = "document.getElementById('c').shadowRoot.getElementById('gdlg')"
+        assert await pg.evaluate(f"{dlg}.open")
+        t = await pg.evaluate(f"{dlg}.innerText")
+        assert "gestern" in t and "14,4 m³" in t and "€" in t
+        assert await pg.evaluate(f"{dlg}.querySelectorAll('.gbars i').length") >= 12
+        # längerer Vergleich: 7 Tage je Tag, 12 Monate je Monat (aus der Langzeit-Statistik)
+        await pg.evaluate(f"{dlg}.querySelector('[data-a=v3gasr][data-v=\"7d\"]').click()")
+        await asyncio.sleep(0.5)
+        t = await pg.evaluate(f"{dlg}.innerText")
+        assert "letzte 7 Tage" in t and "7 Tage davor" in t, t
+        sent = [m for m in await pg.evaluate("SENT") if m["type"] == "recorder/statistics_during_period" and m["period"] == "day"]
+        assert sent
+        await pg.evaluate(f"{dlg}.querySelector('[data-a=v3gasr][data-v=\"12m\"]').click()")
+        await asyncio.sleep(0.5)
+        assert "letzte 12 Monate" in await pg.evaluate(f"{dlg}.innerText")
+        assert any(m["period"] == "month" for m in await pg.evaluate("SENT") if m["type"] == "recorder/statistics_during_period")
+        await pg.evaluate(f"{dlg}.querySelector('[data-a=v3gasr][data-v=\"2d\"]').click()")
+        await asyncio.sleep(0.3)
+        await pg.evaluate(f"{dlg}.querySelector('.v3db').click()")  # Klick im Fenster schließt nicht
+        await asyncio.sleep(0.2)
+        assert await pg.evaluate(f"{dlg}.open")
+        await pg.evaluate(f"{dlg}.querySelector('button.v3x').click()")
+        await asyncio.sleep(0.3)
+        assert not await pg.evaluate(f"{dlg}.open")
         await pg.evaluate("q('.v3r[data-v^=\"r:\"]').click()")
         t = await _until(pg, "des Hauses")
         assert "Gas heute ≈" in t
