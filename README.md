@@ -203,8 +203,9 @@ Ein Zeitplan schaltet eine **frei zusammengestellte Gruppe** – z. B. „alle R
 
 Vorrang: Feiertag vor Urlaub zu Hause vor Wochentag. Je Tagesart **Öffnen** (Uhrzeit oder Sonne ±; ganz auf oder
 Position %) bzw. **Einschalten**; **Schließen** eine Zeit für alle oder je Tagesart – eine Schließzeit vor 12:00
-(z. B. 00:30) gehört zum Vorabend. Jede Sonnenzeit kann über „**+ Grenzen**“ ein *frühestens* und ein *spätestens*
-bekommen, z. B. „Sonnenuntergang + 1 Std., nicht vor 18:00, spätestens 23:00“: Im Winter wird dann um 18:00
+(z. B. 00:30) gehört zum Vorabend. **Mehrere Schaltungen am Tag:** „**+ weitere Schaltung (an … aus …)**“ fügt je
+Tagesart beliebig viele Paare hinzu, z. B. 07:00 an – 09:00 aus und Sonnenuntergang − 1 Std. (frühestens 16:00) an –
+23:00 aus; „wie Mo–Fr“ übernimmt alle. Jede Sonnenzeit hat die Felder *frühestens* und *spätestens* (leer = keine Grenze), z. B. „Sonnenuntergang + 1 Std., nicht vor 18:00, spätestens 23:00“: Im Winter wird dann um 18:00
 geschaltet, im Sommer höchstens um 23:00. Ein Jahresband zeigt, an welchen Tagen welche Grenze greift.
 Dazu Absicherung („um 23:00 nochmal schließen“ – zeigt an, ob sie gilt) und
 „**Zeitplan gilt**“: immer, nicht bei „Urlaub unterwegs“, nur in einer Jahreszeit, **nur von … bis …** (jedes Jahr,

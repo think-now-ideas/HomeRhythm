@@ -50,6 +50,7 @@ HM_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 MD_RE = re.compile(r"^(\d{1,2})[.\-/](\d{1,2})\.?$")  # „24.12.“ oder „12-24“ (siehe parse_md)
 MONTH_DAYS = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)  # 29.2. erlaubt – gilt dann nur in Schaltjahren
 MAX_SPECIAL = 30  # bestimmte Tage je Zeitplan
+MAX_MORE = 20  # 0.12.2: weitere Schaltungen (an … aus …) je Tagesart – nur Schutz gegen Unsinn, keine Bedienungsgrenze
 # Taster je Zeitplan (Signaturen wie bei den Bedienteilen der Räume, siehe controls.py)
 BUTTON_SIG_RE = re.compile(r"^(event|action|up|down|mode|plain):[a-z_]+\.[a-z0-9_]+(:.{1,64})?$")
 BUTTON_DEV_RE = re.compile(r"^[A-Za-z0-9_.:\-]{1,128}$")
@@ -528,6 +529,7 @@ def normalize_simple(s: Any, kind: str) -> dict[str, Any]:
             "like": like,
             "open": _spec(r.get("open") or {"ref": "time", "time": "07:00"}, "open", kind),
             "close": _spec(r.get("close") or {"ref": "sunset", "offset": 0}, "close", kind),
+            "more": _more(r.get("more"), kind, SIMPLE_ROW_NAMES[key]),
         }
     guard = s.get("guard") or ""
     return {
@@ -539,6 +541,27 @@ def normalize_simple(s: Any, kind: str) -> dict[str, Any]:
         "only_needed": bool(s.get("only_needed")),
         "verify": bool(s.get("verify")),
     }
+
+
+def _more(raw: Any, kind: str, name: str) -> list[dict[str, Any]]:
+    """0.12.2: weitere Schaltungen einer Tagesart – je ein Paar Einschalten + Ausschalten."""
+    if raw in (None, []):
+        return []
+    if not isinstance(raw, list) or len(raw) > MAX_MORE:
+        raise ValueError(f"{name}: höchstens {MAX_MORE} weitere Schaltungen")
+    out = []
+    for i, w in enumerate(raw, start=2):
+        if not isinstance(w, dict):
+            raise ValueError(f"{name}: Schaltung {i} hat ein falsches Format")
+        try:
+            pair = {"open": _spec(w.get("open") or {"ref": "time", "time": "18:00"}, "open", kind),
+                    "close": _spec(w.get("close") or {"ref": "time", "time": "22:00"}, "close", kind)}
+        except ValueError as err:
+            raise ValueError(f"{name}, Schaltung {i}: {err}") from err
+        if pair["open"]["ref"] == "none" and pair["close"]["ref"] == "none":
+            raise ValueError(f"{name}, Schaltung {i}: schaltet nie – bitte eine Zeit eintragen oder die Schaltung entfernen")
+        out.append(pair)
+    return out
 
 
 SPECIAL_NORMAL = "normal"  # bestimmter Tag: „wie sonst“ – die Zeit der Tagesart bleibt
@@ -635,14 +658,20 @@ def after_midnight(spec: dict[str, Any], open_spec: dict[str, Any] | None = None
 
 def close_after_guard(simple: dict[str, Any], row: str) -> bool:
     """Kann die Schließzeit dieser Zeile nach der Absicherung liegen? Dann dort keine Absicherung."""
-    cl = simple["rows"][row]["close"] if simple["close_per_row"] else simple["close"]
-    if cl["ref"] == "none":
-        return False
+    r = simple["rows"][row]
+    pairs = [(r["close"] if simple["close_per_row"] else simple["close"], r["open"])] + [(w["close"], w["open"]) for w in r.get("more") or []]
     guard = parse_hm(simple["guard"])
-    if cl["ref"] == "time":
-        return after_midnight(cl, simple["rows"][row]["open"]) or parse_hm(cl["time"]) > guard
-    latest = cl.get("latest")
-    return latest is None or parse_hm(latest) > guard  # Sonne ohne „spätestens“ kann im Sommer später sein
+    for cl, op in pairs:
+        if cl["ref"] == "none":
+            continue
+        if cl["ref"] == "time":
+            if after_midnight(cl, op) or parse_hm(cl["time"]) > guard:
+                return True
+            continue
+        latest = cl.get("latest")
+        if latest is None or parse_hm(latest) > guard:  # Sonne ohne „spätestens“ kann im Sommer später sein
+            return True
+    return False
 
 
 def simple_points(simple: dict[str, Any], kind: str) -> list[dict[str, Any]]:
@@ -662,18 +691,18 @@ def simple_points(simple: dict[str, Any], kind: str) -> list[dict[str, Any]]:
         if not types:
             continue
         r = simple["rows"][row]
-        op = r["open"]
-        if op["ref"] != "none":
-            action = ("position" if op.get("position") is not None else "open") if kind == KIND_COVER else "on"
-            p = {**_spec_point(op, action), "days": "type", "types": types, "except": exc_open, **flags}
-            if action == "position":
-                p["position"] = op["position"]
-            if op.get("brightness"):
-                p["brightness"] = op["brightness"]
-            points.append(p)
-        if simple["close_per_row"] and r["close"]["ref"] != "none":
-            cl = r["close"]
-            points.append({**_spec_point(cl, act_close), "days": "type", "types": types, "prev": after_midnight(cl, r["open"]), "except": exc_close, **flags})
+        for i, (op, cl) in enumerate([(r["open"], r["close"])] + [(w["open"], w["close"]) for w in r.get("more") or []]):
+            if op["ref"] != "none":
+                action = ("position" if op.get("position") is not None else "open") if kind == KIND_COVER else "on"
+                p = {**_spec_point(op, action), "days": "type", "types": types, "except": exc_open, **flags}
+                if action == "position":
+                    p["position"] = op["position"]
+                if op.get("brightness"):
+                    p["brightness"] = op["brightness"]
+                points.append(p)
+            # erste Schaltung: Ausschalten je Tagesart oder gemeinsam (unten); weitere Schaltungen haben immer ihr eigenes
+            if (i or simple["close_per_row"]) and cl["ref"] != "none":
+                points.append({**_spec_point(cl, act_close), "days": "type", "types": types, "prev": after_midnight(cl, op), "except": exc_close, **flags})
     if not simple["close_per_row"] and simple["close"]["ref"] != "none":
         cl = simple["close"]
         # gemeinsame Schließzeit: „nach Mitternacht“ hängt von der Einschaltzeit der jeweiligen Zeile ab

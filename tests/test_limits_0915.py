@@ -155,18 +155,15 @@ async def test_card_limits(card):
       const spec = {{ ref: 'sunset', offset: 60, unit: 'h', earliest: '18:00', latest: '23:00' }};
       el._fedit = {{ flow: {{ simple: {{ close: spec }} }}, preview: {{ sun_year: {{ year: 2026, rise: Array(365).fill(480), set: {SET} }} }} }};
       el._simObj = (p) => el._fedit.flow.simple[p];
-      const chip = el._limChipHtml('close', spec), chip0 = el._limChipHtml('close', {{ ref: 'sunset', offset: 0 }});
       const lim = el._limHtml('close', spec), year = el._yearHtml('close');
-      el._fedit.limOpen = {{ close: true }}; el._fedit.yearOpen = {{ close: true }};
+      el._fedit.yearOpen = {{ close: true }};
       const open = el._limHtml('close', spec), yearOpen = el._yearHtml('close');
       const bad = el._limHtml('close', {{ ref: 'sunset', offset: 0, earliest: '23:00', latest: '18:00' }});
       const sumTxt = el._specTxt(spec, true, false);
       const calc = (el._fedit.preview.sun = [{{ rise: 480, set: 975 }}], el._todayIdx = () => 0, el._sunCalc(spec));
-      return {{ chip, chip0, lim, year, open, yearOpen, bad, sumTxt, calc }};
+      return {{ lim, year, open, yearOpen, bad, sumTxt, calc }};
     }}""")
-    assert "18:00 – 23:00 ✎" in r["chip"] and 'class="limchip set"' in r["chip"]
-    assert "+ Grenzen" in r["chip0"]
-    assert 'data-a="fsp"' not in r["lim"] and 'data-year="close"' in r["lim"]           # zugeklappt: keine Felder
+    assert 'data-f="earliest"' in r["lim"] and 'data-year="close"' in r["lim"]          # 0.12.2: Felder immer sichtbar
     assert 'data-f="earliest"' in r["open"] and 'data-f="latest"' in r["open"]        # aufgeklappt: beide Felder
     assert "frühestens 18:00</span> greift ca. 1.11.–28.2. (120 Tage)" in r["year"]  # über den Jahreswechsel
     assert "spätestens 23:00</span> greift nie" in r["year"] and "<svg" not in r["year"]

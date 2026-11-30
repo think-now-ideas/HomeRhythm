@@ -1,7 +1,7 @@
 """Konstanten für HomeRhythm."""
 
 DOMAIN = "home_rhythm"
-VERSION = "0.12.1"
+VERSION = "0.12.2"
 
 CONF_SEASON_ENTITY = "season_entity"
 CONF_WINTER_VALUES = "winter_values"

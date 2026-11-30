@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.12.1";
+  const VERSION = "0.12.2";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -642,10 +642,12 @@
     .srl .inp { width:auto; flex:0 1 auto; } .srl input[type=number], .srl input.off { width:64px; } .srl input.tm { width:66px; }
     .srl .calc { color:var(--secondary-text-color); font-size:12px; }
     /* 0.9.15: Grenzen „frühestens / spätestens“ an Sonnenzeiten (Entwurf „Grenzen“, Variante B) */
-    .limchip { font:inherit; font-size:12.5px; border:1px dashed var(--divider-color); border-radius:14px; background:none; color:var(--secondary-text-color); padding:3px 10px; min-height:30px; cursor:pointer; white-space:nowrap; }
-    .limchip.set { border-style:solid; color:var(--primary-text-color); background:var(--secondary-background-color); }
     .srl.slim .lb2 { color:var(--secondary-text-color); font-size:12.5px; }
     .limerr { color:var(--error-color,#c62828); font-size:12.5px; padding-left:10px; }
+    .spair { border-top:1px dashed var(--divider-color); padding-top:6px; display:grid; gap:6px; }
+    .spair:first-of-type { border-top:0; padding-top:0; }
+    .spair .sph { display:flex; align-items:center; justify-content:space-between; color:var(--secondary-text-color); }
+    .btn.addpair { justify-self:start; border-style:dashed; }
     .syear { padding-left:10px; display:grid; gap:3px; }
     .syear .yband { height:8px; border-radius:4px; background:var(--divider-color); }
     .syear .ymon { display:flex; justify-content:space-between; font-size:10.5px; color:var(--secondary-text-color); }
@@ -3265,6 +3267,7 @@
         s.rows[k] = s.rows[k] || { like: k === "vacwe" ? "keep" : k === "mf" ? "own" : "mf" };
         s.rows[k].open = s.rows[k].open || clone(def.open || { ref: "time", time: "07:00" });
         s.rows[k].close = s.rows[k].close || clone(s.close || { ref: "sunset", offset: 0 });
+        s.rows[k].more = Array.isArray(s.rows[k].more) ? s.rows[k].more : [];
       }
       s.close = s.close || { ref: "sunset", offset: 0 };
       s.days = Array.isArray(s.days) ? s.days : [];
@@ -3311,7 +3314,6 @@
         const shown = unit === "h" ? String(Math.round(((spec.offset || 0) / 60) * 100) / 100).replace(".", ",") : (spec.offset || 0);
         body += `<input class="inp off" type="text" inputmode="decimal" data-a="fsp" data-p="${path}" data-f="offset" value="${esc(shown)}" aria-label="Versatz" title="+ danach, − davor">
           ${sel("unit", [["min", "min"], ["h", "Std."]], unit, "Einheit")}
-          ${this._limChipHtml(path, spec)}
           <span class="calc" data-calc="${path}">${esc(this._sunCalc(spec))}</span>`;
         after = this._limHtml(path, spec);
       }
@@ -3324,21 +3326,13 @@
       return `<div class="srl">${noLabel ? "" : `<span class="lb">${open ? "▲" : "▼"}&nbsp;${label}</span>`}${body}</div>${after}`;
     }
 
-    // ---- 0.9.15: Grenzen „frühestens / spätestens“ an Sonnenzeiten (Entwurf „Grenzen“, Variante B) ----
-    // Knopf „+ Grenzen“; sind Grenzen gesetzt, zeigt er sie („18:00 – 23:00 ✎“). Antippen klappt die zwei Felder auf.
-    _limChipHtml(path, spec) {
-      const e = spec.earliest || "", l = spec.latest || "", set = !!(e || l);
-      const open = !!((this._fedit && this._fedit.limOpen) || {})[path];
-      const txt = e && l ? `${e} – ${l}` : e ? `frühestens ${e}` : l ? `spätestens ${l}` : "+ Grenzen";
-      return `<button class="limchip${set ? " set" : ""}" data-a="flim" data-v="${esc(path)}" aria-expanded="${open}" title="nicht vor / nicht nach einer Uhrzeit">${esc(txt)}${set ? " ✎" : ""}</button>`;
-    }
-
-    // Aufgeklappte Felder, Fehler „frühestens nach spätestens“ und das Jahresband (wird nach der Vorschau gefüllt).
+    // ---- 0.9.15: Grenzen „frühestens / spätestens“ an Sonnenzeiten; seit 0.12.2 immer als Felder sichtbar ----
+    // Felder, Fehler „frühestens nach spätestens“ und das Jahresband (wird nach der Vorschau gefüllt).
     _limHtml(path, spec) {
       const e = spec.earliest || "", l = spec.latest || "";
-      const open = !!((this._fedit && this._fedit.limOpen) || {})[path];
       const fld = (f, n) => `<span class="unit">${n}</span><input class="inp tm" data-a="fsp" data-p="${esc(path)}" data-f="${f}" value="${esc(spec[f] || "")}" maxlength="5" placeholder="–" aria-label="${n}">`;
-      let h = open ? `<div class="srl slim"><span class="lb lb2">nicht vor / nach</span>${fld("earliest", "frühestens")}${fld("latest", "spätestens")}<button class="linkbtn" data-a="flim" data-v="${esc(path)}">fertig</button></div>` : "";
+      // 0.12.2: Felder immer sichtbar (leer = keine Grenze) statt Knopf „+ Grenzen“
+      let h = `<div class="srl slim"><span class="lb lb2">nicht vor / nach</span>${fld("earliest", "frühestens")}${fld("latest", "spätestens")}</div>`;
       if (e && l && e > l) h += `<div class="limerr">„frühestens“ liegt nach „spätestens“</div>`;  // HH:MM – Textvergleich reicht
       else if (e || l) h += `<div class="syear" data-year="${esc(path)}">${this._yearHtml(path)}</div>`;
       return h;
@@ -3455,6 +3449,31 @@
         : `<small class="hint">gilt an allen Tagen (nur Geräte, die noch nicht so stehen)</small>`;
     }
 
+    // 0.12.2: ungefähre Minute heute (Sonne aus der Vorschau); null, wenn noch keine Vorschau da ist
+    _specMin(spec) {
+      if (!spec || ["none", "normal"].includes(spec.ref)) return null;
+      const toM = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+      if (spec.ref === "time") return spec.time ? toM(spec.time) : null;
+      const p = this._fedit && this._fedit.preview;
+      if (!p || !p.sun) return null;
+      const sun = p.sun[this._todayIdx()];
+      let m = (spec.ref === "sunrise" ? sun.rise : sun.set) + (Number(spec.offset) || 0);
+      if (spec.earliest) m = Math.max(m, toM(spec.earliest));
+      if (spec.latest) m = Math.min(m, toM(spec.latest));
+      return m;
+    }
+
+    // Hinweis, wenn sich Schaltungen einer Tagesart heute überschneiden (z. B. Sonnenuntergang im Winter vor „aus“ der Morgenschaltung)
+    _overlapHtml(s, k) {
+      const r = s.rows[k];
+      if (!(r.more || []).length) return "";
+      const iv = [[r.open, s.close_per_row ? r.close : s.close], ...r.more.map((w) => [w.open, w.close])]
+        .map(([o, c]) => { const a = this._specMin(o); let b = this._specMin(c); if (a == null || b == null) return null; if (b <= a) b += 1440; return [a, b]; })
+        .filter(Boolean).sort((x, y) => x[0] - y[0]);
+      for (let i = 1; i < iv.length; i++) if (iv[i][0] < iv[i - 1][1]) return `<div class="limerr">⚠ Schaltungen überschneiden sich heute – die Vorschau zeigt, was gilt.</div>`;
+      return "";
+    }
+
     _simpleHtml(f) {
       const meta = this._data.flows.meta, s = this._ensureSimple(f), cover = f.kind === "cover";
       const likeOpts = meta.simple_like || {}, likeNames = meta.simple_like_names || {}, rowNames = meta.simple_rows || {};
@@ -3465,10 +3484,18 @@
         const r = s.rows[k], opts = likeOpts[k] || ["own"];
         const sel = opts.length > 1 ? `<select class="inp" data-a="fsl" data-v="${k}" aria-label="${esc(rowNames[k])}">${opts.map((o) => `<option value="${o}" ${o === r.like ? "selected" : ""}>${esc(likeNames[o] || o)}</option>`).join("")}</select>` : "";
         const sent = k === "vacwe" ? `<div class="sent">Im Urlaub zu Hause: Mo–Fr ${esc(likeTxt("vacwd"))}, Sa/So ${esc(likeTxt("vacwe"))}.</div>` : "";
-        const own = r.like === "own" ? this._specHtml(`rows.${k}.open`, r.open, "open", f.kind) + (s.close_per_row ? this._specHtml(`rows.${k}.close`, r.close, "close", f.kind) : "") : "";
+        const more = r.more || [], multi = more.length > 0;
+        const pair = (n, o, c, del) => `<div class="spair"><div class="sph"><small>${n}. Schaltung</small>${del}</div>${o}${c}</div>`;
+        const first = this._specHtml(`rows.${k}.open`, r.open, "open", f.kind) + (s.close_per_row ? this._specHtml(`rows.${k}.close`, r.close, "close", f.kind) : "");
+        const own = r.like === "own" ? (multi ? pair(1, first, "", "") : first)
+          + more.map((w, i) => pair(i + 2, this._specHtml(`rows.${k}.more.${i}.open`, w.open, "open", f.kind), this._specHtml(`rows.${k}.more.${i}.close`, w.close, "close", f.kind),
+            `<button class="x" data-a="fsmdel" data-v="${k}" data-i="${i}" aria-label="Schaltung ${i + 2} entfernen">×</button>`)).join("")
+          + this._overlapHtml(s, k)
+          + `<button class="btn sm addpair" data-a="fsmadd" data-v="${k}">+ weitere Schaltung (${cover ? "auf … zu …" : "an … aus …"})</button>` : "";
         return `<div class="srow ${["hol", "vacwd", "vacwe"].includes(k) ? "sp" : ""}"><div class="srh"><b><i class="dtdot" style="background:${DT_COLOR[k]}"></i>${esc(rowNames[k] || k)}</b>${subs[k] ? `<small>${esc(subs[k])}</small>` : ""}${sel}</div>${sent}${own}</div>`;
       }).join("");
-      return `<label class="inl" style="margin-bottom:8px"><input type="checkbox" data-a="fsc" data-f="close_per_row" ${s.close_per_row ? "checked" : ""}> ${closeWord} je Tagesart unterschiedlich</label>
+      const anyMore = ["mf", "sa", "so", "hol", "vacwd", "vacwe"].some((k) => (s.rows[k].more || []).length);
+      return `<label class="inl" style="margin-bottom:8px"><input type="checkbox" data-a="fsc" data-f="close_per_row" ${s.close_per_row ? "checked" : ""} ${anyMore ? "disabled" : ""}> ${closeWord} je Tagesart unterschiedlich${anyMore ? ` <small class="hint">(nötig bei mehreren Schaltungen)</small>` : ""}</label>
         ${s.close_per_row ? "" : `<div class="srow sp"><div class="srh"><b>▼&nbsp;${closeWord}</b><small>alle Tage</small></div>${this._specHtml("close", s.close, "close", f.kind, true)}</div>`}
         ${rows}
         <div class="hint" style="margin:4px 0 8px">Vorrang wie bei der Heizung: bestimmter Tag vor Feiertag vor Urlaub zu Hause vor Wochentag. Eine Uhrzeit zum ${closeWord} vor 12:00 (z. B. 00:30) gilt als „nach Mitternacht“ und gehört zum Vorabend – außer am selben Vormittag wurde vorher eingeschaltet (z. B. 06:45 an, 09:00 aus).</div>
@@ -3574,7 +3601,7 @@
       if (f.mode === "simple" && f.simple) {
         const sm = f.simple, rows = sm.rows || {}, mf = rows.mf || {};
         const same = ["sa", "so"].every((k) => !rows[k] || rows[k].like === "mf");
-        times = `${cover ? "auf" : "an"}: ${this._specTxt(mf.open, cover, true)} · ${cover ? "zu" : "aus"}: ${sm.close_per_row ? "je Tagesart" : this._specTxt(sm.close, cover, false)}${same ? " · alle Tage gleich" : " · Wochenende eigene Zeiten"}`;
+        times = `${cover ? "auf" : "an"}: ${this._specTxt(mf.open, cover, true)} · ${cover ? "zu" : "aus"}: ${sm.close_per_row ? "je Tagesart" : this._specTxt(sm.close, cover, false)}${(mf.more || []).length ? ` · Mo–Fr ${(mf.more || []).length + 1} Schaltungen` : ""}${same ? " · alle Tage gleich" : " · Wochenende eigene Zeiten"}`;
       } else times = `${(f.points || []).length} Schaltpunkte`;
       const days = ((f.simple || {}).days || []);
       const special = days.length ? days.map((d) => `${d.name || "📅"} ${mdText(d.date)} (${this._specTxt(d.open, cover, true)} – ${this._specTxt(d.close, cover, false)})`).join(" · ") : "keine";
@@ -3872,9 +3899,6 @@
         case "ftype": { const p = f.points[Number(t.dataset.i)]; p.types = (p.types || []).includes(v) ? p.types.filter((x) => x !== v) : [...(p.types || []), v]; rerender(); return true; }
         case "fsim": this._fedit.sim = v; this._renderFlowEditor(); this._flowPreview(); return true;
         case "ffold": this._foldToggle(t.dataset.k); this._renderFlowEditor(); return true;
-        case "flim": { const o = (this._fedit.limOpen = this._fedit.limOpen || {}); o[v] = !o[v]; this._renderFlowEditor();
-          if (o[v]) { const inp = this.shadowRoot.querySelector(`input[data-a="fsp"][data-f="earliest"][data-p="${v}"]`); if (inp) inp.focus(); }
-          return true; }
         case "fyear": { const o = (this._fedit.yearOpen = this._fedit.yearOpen || {}); o[v] = !o[v]; this._renderFlowEditor(); return true; }
         case "ffoldall": for (const k of ["dev", "times", "special", "gilt", "button"]) this._foldToggle(k, v === "open"); this._renderFlowEditor(); return true;
         case "fweek": {
@@ -3914,6 +3938,21 @@
         case "fwday": { const p = f.points[Number(t.dataset.i)], j = Number(v); p.weekdays = (p.weekdays || []).includes(j) ? p.weekdays.filter((x) => x !== j) : [...(p.weekdays || []), j].sort(); rerender(); return true; }
         case "fsdayadd": this._ensureSimple(f).days.push({ date: "12-24", name: "", open: { ref: "normal" }, close: { ref: "time", time: "01:00" } }); rerender(); return true;
         case "fsdaydel": f.simple.days.splice(Number(t.dataset.i), 1); rerender(); return true;
+        case "fsmadd": {
+          // 0.12.2: weitere Schaltung – bei mehreren Schaltungen hat jede Tagesart ihr eigenes Ausschalten
+          const s = this._ensureSimple(f), r = s.rows[v];
+          if (!s.close_per_row) { s.close_per_row = true; for (const k of Object.keys(s.rows)) s.rows[k].close = clone(s.close); }
+          r.more = r.more || [];
+          // Vorschlag: erste freie Stunde des Tages (heute), nicht über bestehende Schaltungen
+          const iv = [[r.open, r.close], ...r.more.map((w) => [w.open, w.close])]
+            .map(([o, c]) => { const x = this._specMin(o); let y = this._specMin(c); if (x == null || y == null) return null; if (y <= x) y += 1440; return [x, y]; }).filter(Boolean);
+          const free = (st) => iv.every(([x, y]) => st + 60 <= x || st >= y);
+          const cand = [...Array(33)].map((_, i) => 6 * 60 + i * 30).filter((m) => m + 60 <= 23 * 60 + 30);
+          const st = cand.find((m) => m >= 12 * 60 && free(m)) ?? cand.find(free) ?? 12 * 60;
+          r.more.push({ open: { ref: "time", time: minHm(st) }, close: { ref: "time", time: minHm(st + 60) } });
+          rerender(); return true;
+        }
+        case "fsmdel": f.simple.rows[v].more.splice(Number(t.dataset.i), 1); rerender(); return true;
         case "fblearn": { const L = this._fedit.blearn; if (L && L.token && !L.detect && L.act === v) { this._fbCancel(); rerender(); } else { this._fbCancel(); this._fbLearn(v); } return true; }
         case "fbdetect": { const L = this._fedit.blearn; this._fbCancel(); if (L && L.token && L.detect) rerender(); else this._fbLearn(null, true); return true; }
         case "fbunmap": if (f.button) delete f.button.map[t.dataset.k]; rerender(); return true;

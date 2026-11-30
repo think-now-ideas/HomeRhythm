@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.12.2 – Abläufe: mehrere Schaltungen am Tag im einfachen Modus
+- **Einfacher Modus, „+ weitere Schaltung (an … aus …)“** je Tagesart: beliebig viele Paare Einschalten + Ausschalten (bei Rollläden „auf … zu …“), z. B. Mo–Fr 07:00 an – 09:00 aus und Sonnenuntergang − 1 Std., frühestens 16:00, an – 23:00 aus. × entfernt eine Schaltung. „wie Mo–Fr“ übernimmt alle Schaltungen. Sobald es mehrere Schaltungen gibt, hat jede Tagesart ihr eigenes Ausschalten.
+- Hinweis im Editor, wenn sich Schaltungen heute überschneiden (z. B. im Winter); die Vorschau zeigt, was gilt.
+- **Grenzen „frühestens / spätestens“** stehen bei Sonnenzeiten jetzt immer als Felder da (leer = keine Grenze) – der Knopf „+ Grenzen“ entfällt.
+- Absicherung berücksichtigt alle Schaltungen einer Tagesart.
+- „Erweitert → Einfach“ und **Aus HA übernehmen** erkennen mehrere Ein-/Ausschaltungen am Tag jetzt als Paare und bleiben dadurch öfter „Einfach“.
+- Entwurf: „Mehrfach schalten im einfachen Modus, Entwurf 2“.
+
 ## 0.12.1 – UI v3: „Heute“ zeigt den Eintrag in der Liste
 - **UI v3, „Heute“ rechts:** Antippen eines Eintrags zeigt den Ablauf bzw. Raum links in der Liste – ein Eintrag wird aufgeklappt, bei „Heizung · n Räume“ werden alle betroffenen Räume kurz markiert; zugeklappte Gruppen gehen dafür auf. Bisher stellte das Antippen den Vorschau-Regler auf diese Zeit (in UI v1 bleibt das so).
 - **Absicherungen** („… falls nötig“) stehen in UI v3 nicht mehr in „Heute“ und zählen nicht mit.

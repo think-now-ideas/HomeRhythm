@@ -796,8 +796,28 @@ def _events_for(points: list[dict], raw: str, prev_raw: str, sun: F.Sun) -> list
     return sorted((m, p["action"], p.get("position"), p.get("brightness")) for m, _i, p in evs)
 
 
+def _est(p: dict, close: bool) -> int:
+    """Ungefähre Minute eines Schaltpunkts – nur zum Ordnen in Paare (die Probe unten prüft das Ergebnis genau)."""
+    if p["ref"] == "time":
+        m = F.parse_hm(p["time"])
+    else:
+        m = (6 * 60 + 30 if p["ref"] == "sunrise" else 18 * 60) + p.get("offset", 0)
+        if p.get("earliest"):
+            m = max(m, F.parse_hm(p["earliest"]))
+        if p.get("latest"):
+            m = min(m, F.parse_hm(p["latest"]))
+    return m + (1440 if close and p.get("prev") else 0)
+
+
+def _close_of(p: dict) -> dict:
+    return {k: p[k] for k in SIMPLE_KEYS if k in p}
+
+
 def to_simple(points: list[dict], kind: str) -> dict | None:
-    """Schaltpunkte → einfacher Zeitplan, aber nur wenn das Ergebnis an jedem Tag genau gleich schaltet."""
+    """Schaltpunkte → einfacher Zeitplan, aber nur wenn das Ergebnis an jedem Tag genau gleich schaltet.
+
+    0.12.2: mehrere Schaltungen je Tag werden als Paare (an … aus …) übernommen.
+    """
     try:
         norm = [F.normalize_point(p, kind) for p in points]
     except ValueError:
@@ -805,51 +825,60 @@ def to_simple(points: list[dict], kind: str) -> dict | None:
     if any(p["conds"]["items"] or p["days"] in ("custom", "dates", "work", "free") for p in norm):
         return None
     opening = ("open", "position", "on")
-    rows_open: dict[str, dict | None] = {}
-    rows_close: dict[str, list[dict]] = {}
+    opens_of: dict[str, list[dict]] = {}
+    closes_of: dict[str, list[dict]] = {}
     for raw in F.DAY_TYPES:
-        opens = [p for p in norm if p["action"] in opening and not p.get("prev") and (p["days"] == "daily" or raw in p.get("types", []))]
-        closes = [p for p in norm if p["action"] not in opening and (p["days"] == "daily" or raw in p.get("types", []))]
-        if len(opens) > 1:
+        on_day = [p for p in norm if p["days"] == "daily" or raw in p.get("types", [])]
+        opens_of[raw] = sorted((p for p in on_day if p["action"] in opening and not p.get("prev")), key=lambda p: _est(p, False))
+        closes_of[raw] = [p for p in on_day if p["action"] not in opening]
+        if any(p["action"] in opening and p.get("prev") for p in on_day):
             return None
-        rows_open[raw] = _spec_of(opens[0]) if opens else None
-        rows_close[raw] = closes
-    # Schließen: eine Zeit je Tagesart, dazu höchstens eine gemeinsame feste „Absicherung“
+    # Absicherung: eine feste Ausschaltzeit an allen Tagen, die über die Paare hinaus übrig bleibt
     guard = ""
-    all_close = [p for ps in rows_close.values() for p in ps]
-    fixed = {p["time"] for p in all_close if p["ref"] == "time" and all(any(q["ref"] == "time" and q["time"] == p["time"] for q in rows_close[r]) for r in F.DAY_TYPES)}
-    close_spec: dict[str, dict] = {}
-    for raw, ps in rows_close.items():
-        main = [p for p in ps if not (len(ps) > 1 and p["ref"] == "time" and p["time"] in fixed)]
-        if len(ps) > 1 and fixed:
-            guard = sorted(fixed)[0]
-        if len(main) > 1:
+    extra = any(len(closes_of[r]) > max(len(opens_of[r]), 1) for r in F.DAY_TYPES)
+    fixed = sorted({p["time"] for p in closes_of["mf"] if p["ref"] == "time"
+                    and all(any(q["ref"] == "time" and q["time"] == p["time"] for q in closes_of[r]) for r in F.DAY_TYPES)})
+    if extra and fixed:
+        guard = fixed[-1] if any(p.get("only_needed") and p["ref"] == "time" and p["time"] == fixed[-1] for p in closes_of["mf"]) else fixed[0]
+    sched: dict[str, dict] = {}
+    for raw in F.DAY_TYPES:
+        cl = closes_of[raw]
+        if guard and len(cl) > max(len(opens_of[raw]), 1):
+            drop = next(p for p in cl if p["ref"] == "time" and p["time"] == guard)
+            cl = [p for p in cl if p is not drop]
+        cl = sorted(cl, key=lambda p: _est(p, True))
+        ops = opens_of[raw]
+        if len(ops) <= 1 and len(cl) <= 1:
+            pairs = [(_spec_of(ops[0]) if ops else {"ref": "none"}, _close_of(cl[0]) if cl else {"ref": "none"})]
+        elif len(ops) == len(cl):
+            pairs = [(_spec_of(o), _close_of(c)) for o, c in zip(ops, cl)]
+        else:
             return None
-        close_spec[raw] = {k: main[0][k] for k in SIMPLE_KEYS if k in main[0]} if main else {"ref": "none"}
+        sched[raw] = {"open": pairs[0][0], "close": pairs[0][1], "more": [{"open": o, "close": c} for o, c in pairs[1:]]}
     rows: dict[str, Any] = {}
     seq = {"mf": "mf", "sa": "sa", "so": "so", "hol": "hol", "vacwd": "vacwd", "vacwe": "vacwe_sa"}
-    own_open = {r: (rows_open[seq[r]] or {"ref": "none"}) for r in seq}
-    own_close = {r: close_spec[seq[r]] for r in seq}
-    if rows_open["vacwe_sa"] != rows_open["vacwe_so"] or close_spec["vacwe_sa"] != close_spec["vacwe_so"]:
-        if not (rows_open["vacwe_sa"] == rows_open["sa"] and rows_open["vacwe_so"] == rows_open["so"]):
+    own = {r: sched[seq[r]] for r in seq}
+    if sched["vacwe_sa"] != sched["vacwe_so"]:
+        if not (sched["vacwe_sa"] == sched["sa"] and sched["vacwe_so"] == sched["so"]):
             return None
     for r in seq:
         like = "own"
         for cand in F.SIMPLE_LIKE[r]:
-            if cand in ("own",):
+            if cand == "own":
                 continue
             if cand == "keep":
-                if rows_open["vacwe_sa"] == rows_open["sa"] and rows_open["vacwe_so"] == rows_open["so"] and close_spec["vacwe_sa"] == close_spec["sa"] and close_spec["vacwe_so"] == close_spec["so"]:
+                if sched["vacwe_sa"] == sched["sa"] and sched["vacwe_so"] == sched["so"]:
                     like = "keep"
                     break
                 continue
-            if own_open[r] == own_open[cand] and own_close[r] == own_close[cand]:
+            if own[r] == own[cand]:
                 like = cand
                 break
-        rows[r] = {"like": like, "open": own_open[r], "close": own_close[r] if own_close[r]["ref"] != "none" else {"ref": "none"}}
+        rows[r] = {"like": like, **own[r]}
     closes = [rows[r]["close"] for r in rows]
     same_close = all(c == closes[0] for c in closes)
-    simple = {"rows": rows, "close_per_row": not same_close, "close": closes[0], "guard": guard, "only_needed": False, "verify": False}
+    any_more = any(rows[r]["more"] for r in rows)
+    simple = {"rows": rows, "close_per_row": not same_close or any_more, "close": closes[0], "guard": guard, "only_needed": False, "verify": False}
     try:
         simple = F.normalize_simple(simple, kind)
         cand = F.simple_points(simple, kind)
@@ -874,7 +903,7 @@ def why_not_simple(points: list[dict], kind: str) -> str:
         return "Ein Schaltpunkt hat eine eigene Bedingung – das kann nur „Erweitert“."
     if any(p["days"] in ("custom", "dates", "work", "free") for p in norm):
         return "Ein Schaltpunkt gilt nur an einzelnen Wochentagen oder Daten – das kann nur „Erweitert“."
-    return "Mehr als eine Ein- oder Ausschaltzeit am selben Tag – das kann nur „Erweitert“ (Ausnahme: eine gemeinsame Absicherung beim Schließen)."
+    return "Ein- und Ausschaltzeiten lassen sich nicht zu Paaren (an … aus …) ordnen – das kann nur „Erweitert“ (z. B. zweimal einschalten, einmal aus)."
 
 
 # ---------------------------------------------------------------- Reaktionen bilden
