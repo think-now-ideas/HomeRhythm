@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Context, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import label_registry as lr
@@ -1171,7 +1172,17 @@ class FlowRunner:
             "state": st.state if st else "unavailable",
             "position": st.attributes.get("current_position") if st else None,
             "brightness": round(bri / 2.55) if bri is not None else None,
+            "area_id": self._area_of(eid),  # 0.12.0: UI v3 gruppiert Abläufe nach der Etage ihrer Geräte
         }
+
+    def _area_of(self, eid: str) -> str | None:
+        ent = er.async_get(self.hass).async_get(eid)
+        if ent is None:
+            return None
+        if ent.area_id:
+            return ent.area_id
+        dev = dr.async_get(self.hass).async_get(ent.device_id) if ent.device_id else None
+        return dev.area_id if dev else None
 
     def _meta(self) -> dict[str, Any]:
         o = self._opts()

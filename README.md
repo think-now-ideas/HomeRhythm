@@ -101,9 +101,19 @@ Später änderst du alles unter **Einstellungen → Geräte & Dienste → HomeRh
 
 ## Die Karte
 
-Ab 0.10.0 hat jede HomeRhythm-Karte oben den Umschalter **UI v1 | UI v2**. Standard ist **UI v2**; die Wahl merkt sich
+Ab 0.10.0 hat jede HomeRhythm-Karte oben den Umschalter **UI v1 | UI v2** (ab 0.12.0 zusätzlich **UI v3**). Standard ist **UI v2**; die Wahl merkt sich
 jedes Gerät bzw. jeder Browser. Für alle festlegen lässt sie sich mit der Karten-Option `ui: v1` oder `ui: v2`.
 UI v1 bleibt unverändert und bekommt nur noch Fehlerbehebungen.
+
+### UI v3 (ab 0.12.0, zum Ausprobieren)
+
+Eine Oberfläche aus beiden: die **Liste aus UI v1** (Räume und Abläufe in Zeilen, rechts „Heute“ als Zeitleiste) mit den **Etiketten und Editoren aus UI v2**.
+
+- **⚙ Ansicht ▾** über der Liste: gruppieren in bis zu drei Ebenen (Räume/Abläufe · Etage · Art), Filter nach Art und Zustand (aktiv, von Hand, mit Meldung, ohne pausierte). Wird je Gerät gemerkt.
+- **Symbol antippen = bedienen** (von Hand, mit „Gilt bis“), **Zeile antippen = aufklappen** (Woche, Verlauf, Knöpfe).
+- **✎ Bearbeiten** öffnet einen eigenen Modus mit blauer Leiste, „Abbrechen“ und „Speichern“ – darin die Reiter wie in UI v2 (Raum: Plan · Regeln · Geräte · Klima · Mehr; Ablauf: Wann · Geräte · Mehr).
+- „+ Raum“, „+ Ablauf“ und „Aus HA übernehmen“ unter der Liste; Reiter **Einrichtung** wie in UI v2.
+- Welche Oberflächen im Umschalter stehen und welche Standard ist: Einrichtung → Anzeige & Raumkarten → „Oberfläche für alle“ (nur Administratoren).
 
 ### UI v2
 
@@ -352,6 +362,10 @@ Raum bearbeiten → Schritt 4. Ein Bedienteil löst eine Hand-Änderung für den
    schreibt HomeRhythm den Sollwert sofort zurück – das W100 aktualisiert sein Display erst dann.
 
 Tipp W100: `temp_threshold` auf 0,1–0,2 stellen, wenn es auch Raumsensor ist.
+
+### „Gilt bis“ beim Bedienen (ab 0.12.0)
+
+Im Bedien-Fenster (Symbol vorne antippen) gilt eine Änderung von Hand bis zum nächsten Wechsel, 1 oder 2 Stunden, heute ganztägig, morgen 06:00 – oder **frei**: „… Std.“ oder „bis Uhrzeit“ (liegt die Uhrzeit schon hinter uns: morgen). Bei **Abläufen** genauso: bis zum nächsten oder übernächsten Schaltpunkt, für eine Dauer oder bis zu einer Uhrzeit – Schaltpunkte bis dahin werden ausgelassen, danach stellt HomeRhythm den Plan wieder her (auch nach einem Neustart).
 
 ### Ausnahme „Heute“
 

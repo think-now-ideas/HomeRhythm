@@ -103,3 +103,18 @@ async def test_ws_hold_no_admin_needed_and_validates(hass, setup, hass_ws_client
     await ws.send_json({"id": 3, "type": "home_rhythm/flow/hold", "flow_id": "gibtsnicht", "until": "next"})
     msg = await ws.receive_json()
     assert not msg["success"]
+
+
+async def test_ws_ui_set_admin_only_and_saved(hass, setup, hass_ws_client, hass_read_only_access_token):
+    ctrl = setup
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "home_rhythm/ui/set", "show": ["v3", "v1"], "default": "v3"})
+    msg = await ws.receive_json()
+    assert msg["success"], msg
+    assert ctrl.ui_set == {"show": ["v1", "v3"], "default": "v3"}
+    assert ctrl.snapshot()["ui_set"]["default"] == "v3"
+    await ws.send_json({"id": 2, "type": "home_rhythm/ui/set", "show": ["v1"], "default": "v3"})
+    assert not (await ws.receive_json())["success"]
+    ro = await hass_ws_client(hass, hass_read_only_access_token)
+    await ro.send_json({"id": 1, "type": "home_rhythm/ui/set", "show": ["v1"], "default": "v1"})
+    assert not (await ro.receive_json())["success"]

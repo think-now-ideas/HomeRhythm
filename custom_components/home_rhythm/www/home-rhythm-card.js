@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.11.4";
+  const VERSION = "0.12.0";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -1148,11 +1148,27 @@
     /** Gewählte Ansicht: je Gerät/Browser gemerkt, sonst Karten-Option `ui:`, sonst UI v2. Raumkarten bleiben vorerst v1. */
     _uiVersion() {
       // 0.10.0: Raumkarten/Knöpfe: Karten-Option `ui:` hat Vorrang (z. B. HomeCockpit), sonst wie die große Karte auf diesem Gerät
-      if (this._roomMode && (this._config.ui === "v1" || this._config.ui === "v2")) return this._config.ui;
+      // 0.12.0: UI v3 (Liste wie v1, Bearbeiten-Modus, Einrichtung wie v2). Raumkarten kennen nur v1/v2 – v3 zeigt sie wie v2.
+      const v = this._uiChoice();
+      return this._roomMode && v === "v3" ? "v2" : v;
+    }
+    /** 0.12.0: Oberflächen im Umschalter und Standard (Einrichtung → Anzeige, für alle Geräte ohne eigene Wahl). */
+    _uiShow() { const u = (this._data && this._data.ui_set) || {}; const s = (u.show || []).filter((x) => ["v1", "v2", "v3"].includes(x)); return s.length ? s : ["v1", "v2", "v3"]; }
+    _uiChoice() {
+      const ok = ["v1", "v2", "v3"], show = this._uiShow();
+      if (this._roomMode && ok.includes(this._config.ui)) return this._config.ui;
       const p = this._pref("ui", null);
-      if (p === "v1" || p === "v2") return p;
+      if (ok.includes(p) && show.includes(p)) return p;
       const c = this._config && this._config.ui;
-      return c === "v1" ? "v1" : "v2";
+      if (ok.includes(c) && show.includes(c)) return c;
+      const d = ((this._data && this._data.ui_set) || {}).default;
+      return show.includes(d) ? d : show.includes("v2") ? "v2" : show[0];
+    }
+    /** Umschalter oben (nur sichtbare Oberflächen; nur eine → kein Umschalter). */
+    _uiSwitchHtml(cls = "uisw") {
+      const show = this._uiShow(), v = this._uiChoice();
+      if (show.length < 2) return "";
+      return `<span class="${cls}" role="group" aria-label="Ansicht">${show.map((k) => `<button data-a="uiset" data-v="${k}" class="${v === k ? "on" : ""}">UI ${k}</button>`).join("")}</span>`;
     }
     _loadV2() {
       if (!V2_LOAD) {
@@ -1188,6 +1204,12 @@
         return;
       }
       // 0.10.0: UI v2 (eigene Datei, nachgeladen). Bis sie da ist: kurzer Hinweis; scheitert das Laden: UI v1.
+      if (this._uiVersion() === "v3" && !this._v2Failed) {  // 0.12.0: UI v3 (im selben Modul wie UI v2)
+        if (HomeRhythmCard.prototype._v3Html) { this._tab = "overview"; main.innerHTML = this._v3Html({ WORDMARK, LOGO, COLORS, VERSION }); this._mountHistories(); if (this._v2After) this._v2After(); return; }
+        this._loadV2();
+        main.innerHTML = `<div class="empty">Lade UI v3 …</div>`;
+        return;
+      }
       if (this._uiVersion() === "v2" && !this._v2Failed) {
         if (HomeRhythmCard.prototype._v2Html) { main.innerHTML = this._v2Html(null, { WORDMARK, LOGO, COLORS, VERSION }); if (this._v2After) this._v2After(); return; }
         this._loadV2();
@@ -1202,7 +1224,7 @@
         <div class="top">
           <div class="title">${this._config.title ? `${LOGO}${esc(this._config.title)}` : WORDMARK}
             ${this._admin ? `<button class="gear" data-a="nav" data-v="/config/integrations/integration/home_rhythm" title="HomeRhythm in Home Assistant konfigurieren (Hausmodi, Energie)">⚙️</button>` : ""}
-            <span class="uisw" role="group" aria-label="Ansicht"><button data-a="uiset" data-v="v1" class="on">UI v1</button><button data-a="uiset" data-v="v2">UI v2</button></span></div>
+            ${this._uiSwitchHtml()}</div>
           <div class="tabs">${tabs.map(([k, n, sh]) => `<button data-a="tab" data-v="${k}" class="${this._tab === k ? "on" : ""}"><span class="l">${n}</span><span class="s">${sh}</span></button>`).join("")}</div>
         </div>
         ${(views[this._tab] || views.overview)()}`;
@@ -2296,7 +2318,7 @@
       try { const res = await this._ws({ type: "home_rhythm/timeline", date: day, assume: this._assumeReq() }); this._tlCache[key] = { ...(res || {}), events: (res && res.events) || [] }; }
       catch (e) { this._tlCache[key] = { error: errMsg(e), events: [] }; }
       this._tlLoading = null;
-      if (this._tab === "overview" || this._uiVersion() === "v2") this._render();  // 0.10.1: auch „Heute“ in UI v2
+      if (this._tab === "overview" || this._uiVersion() !== "v1") this._render();  // 0.10.1: auch „Heute“ in UI v2 (0.12.0: v3)
     }
 
     _timelineHtml() {
@@ -2434,7 +2456,7 @@
     _ovLive() {
       const root = this.shadowRoot, sel = this._selMin();
       const tm = root.getElementById("ovtm"); if (tm) tm.textContent = minHm(sel);
-      const left = root.getElementById("ovleft"); if (left) left.innerHTML = this._ovStateHtml();
+      const left = root.getElementById("ovleft"); if (left) left.innerHTML = this._uiVersion() === "v3" && this._v3List ? this._v3List() : this._ovStateHtml();
       const right = root.getElementById("ovright"); if (right) right.innerHTML = this._timelineHtml();
       const rel = root.getElementById("ovrel"); if (rel) { const r = this._relText(); rel.textContent = r.text; rel.className = `chip ${r.now ? "okc" : "simc"}`; }
       const card = root.querySelector(".ovtime"); if (card) card.classList.toggle("sim", !this._atNow());
@@ -2931,7 +2953,7 @@
       this._pick = null;
       this._fpick = false;
       this._fedit = this._flowEditState(flow, isNew);
-      if (this._uiVersion() === "v2" && this._v2EmbedFlow) { this._v2EmbedFlow(); return; }  // 0.10.0: in UI v2 als Seite statt Dialog
+      if (this._uiVersion() !== "v1" && this._v2EmbedFlow) { this._v2EmbedFlow(); return; }  // 0.10.0: in UI v2 als Seite statt Dialog
       this._renderFlowEditor();
       this._flowPreview();
     }
@@ -4490,7 +4512,7 @@
       if (!t) { if (this._pick && !e.target.closest(".epick")) this._closePick(); return; }
       const a = t.dataset.a, v = t.dataset.v;
       if (a === "uiset") { if (this._editor && this._editor.v2) this._editor = null; if (this._fedit && this._fedit.v2) this._fedit = null; this._setPref("ui", v); this._render(); return; }  // 0.10.0
-      if (this._uiVersion() === "v2" && this._v2Click && await this._v2Click(a, v, t, e)) return;
+      if (this._uiVersion() !== "v1" && this._v2Click && await this._v2Click(a, v, t, e)) return;
       if (await this._qClick(a, v, t, e)) return;
       if (await this._tdClick(a, v, t, e)) return;
       if (await this._flowClick(a, v, t, e)) return;
@@ -4590,7 +4612,7 @@
     _onChange(e) {
       const t = e.target, a = t.dataset && t.dataset.a;
       if (!a) return;
-      if (this._uiVersion() === "v2" && this._v2Change && this._v2Change(a, t)) return;  // 0.10.0
+      if (this._uiVersion() !== "v1" && this._v2Change && this._v2Change(a, t)) return;  // 0.10.0 (0.12.0: auch v3)
       if (this._flowChange(a, t)) return;
       if (a === "lvldef") {
         const defs = this._levelDraft || (this._levelDraft = clone(this._data.level_defs)), def = defs[t.dataset.k], f = t.dataset.f;

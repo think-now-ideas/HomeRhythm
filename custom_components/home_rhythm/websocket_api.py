@@ -30,7 +30,7 @@ def _controller(hass: HomeAssistant, connection, msg) -> Any:
 def async_register_websocket(hass: HomeAssistant) -> None:
     for handler in (ws_state, ws_room_save, ws_room_delete, ws_manual_clear, ws_preview, ws_hint_dismiss, ws_room_kind, ws_hint_reset, ws_today_set, ws_event_set, ws_season_auto_set, ws_levels_save,
                     ws_flow_save, ws_flow_delete, ws_flow_order, ws_flow_enabled, ws_flow_apply, ws_flow_skip, ws_flow_hold, ws_flow_test,
-                    ws_flow_stop, ws_flow_switch, ws_flow_preview, ws_flow_sim, ws_timeline, ws_at, ws_day_states, ws_export, ws_import, ws_requirement_set, ws_flow_expand, ws_flow_simplify, ws_start_tab_set, ws_observe_export, ws_control_learn, ws_room_manual,
+                    ws_flow_stop, ws_flow_switch, ws_flow_preview, ws_flow_sim, ws_timeline, ws_at, ws_day_states, ws_export, ws_import, ws_requirement_set, ws_flow_expand, ws_flow_simplify, ws_start_tab_set, ws_ui_set, ws_observe_export, ws_control_learn, ws_room_manual,
                     ws_rooms, ws_subscribe, ws_radio_reset, ws_energy_save, ws_hai_scan, ws_hai_act, ws_hai_choose, ws_hai_automation):
         websocket_api.async_register_command(hass, handler)
 
@@ -451,6 +451,23 @@ async def ws_start_tab_set(hass: HomeAssistant, connection, msg) -> None:
         return
     await ctrl.async_set_start_tab(msg["tab"])
     connection.send_result(msg["id"], {})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/ui/set",
+                                  vol.Required("show"): vol.All([vol.In(["v1", "v2", "v3"])], vol.Length(min=1, max=3)),
+                                  vol.Required("default"): vol.In(["v1", "v2", "v3"])})
+@websocket_api.async_response
+async def ws_ui_set(hass: HomeAssistant, connection, msg) -> None:
+    """0.12.0: Oberflächen im Umschalter und Standard – nur Admins."""
+    if not (ctrl := _controller(hass, connection, msg)):
+        return
+    try:
+        await ctrl.async_set_ui(msg["show"], msg["default"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"], {"ui_set": ctrl.ui_set})
 
 
 @websocket_api.require_admin

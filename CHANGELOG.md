@@ -1,5 +1,15 @@
 # Änderungen
 
+## 0.12.0 – UI v3 (eine Oberfläche) und „Gilt bis“
+- **UI v3** neu neben UI v1 und v2 (Umschalter oben): die Liste aus UI v1 (Räume und Abläufe in Zeilen, rechts „Heute“ als Zeitleiste mit Filtern, Tagesinfo und grauen Karten), mit Etiketten aus UI v2 (Funk, Batterie, pausiert, fremd gesteuert …).
+  - **⚙ Ansicht ▾**: eingeklappt eine Zeile mit Zusammenfassung und Schnellfilter; aufgeklappt Gruppieren in **3 Ebenen** (keine · Räume/Abläufe · Etage · Art), Filter Art und Zustand (aktiv, von Hand, mit Meldung, ohne pausierte). Abläufe bekommen die Etage ihrer Geräte („mehrere Etagen“ / „ohne Etage“).
+  - **Symbol = bedienen**, **Zeile = aufklappen** (Raum: Heute anders, Woche Mo–So, Verlauf 24 h / 3 / 7 Tage; Ablauf: Woche, letzte Einträge).
+  - **✎ Bearbeiten** als eigener Modus mit blauer Leiste, Abbrechen und Speichern; darin die Reiter aus UI v2 (Raum: Plan · Regeln · Geräte · Klima · Mehr; Ablauf: Wann · Geräte · Mehr). Neuer Raum / neuer Ablauf öffnen ebenfalls diesen Modus.
+  - Reiter **Haus · Einrichtung** (Einrichtung wie UI v2); „+ Raum“, „+ Ablauf“, „Aus HA übernehmen“ unter der Liste.
+  - **Einrichtung → Anzeige & Raumkarten → „Oberfläche für alle“** (Admin): welche Oberflächen im Umschalter stehen und welche Standard ist (`home_rhythm/ui/set`). Raumkarten zeigen bei UI v3 die Ansicht von UI v2.
+- **„Gilt bis“ beim Bedienen:** Heizung zusätzlich „… Std.“ und „bis Uhrzeit“. Abläufe: nächster / **übernächster** Schaltpunkt (ersetzt „nächsten Schaltpunkt überspringen“), 1 / 2 Std., „… Std.“, „bis Uhrzeit“ – Schaltpunkte bis dahin werden ausgelassen, danach stellt HomeRhythm den Plan wieder her; übersteht Neustarts (`home_rhythm/flow/hold`, ohne Admin wie das Bedienen).
+- Entwürfe: „Eine Oberfläche (UI v3), Entwurf 4“, „Haus zeigt alles, Entwurf 2“.
+
 ## 0.11.4 – Haus zeigt wieder alles: Räume und Abläufe, Vorschau für alles
 - **UI v2, Haus:** Neben den Räumen stehen jetzt auch alle **Abläufe** – wie früher in der Übersicht von UI v1. Je Ablauf: Symbol (= von Hand schalten), Zustand (offen/zu, an/aus), nächster Schritt und Tagesband. Pausierte und ruhende Abläufe blass.
 - **Nach Art gruppiert** (Heizung · Rollläden · Licht & Steckdosen · Reaktionen), abschaltbar mit „nach Art gruppieren“ – dann eine Liste. In der Gruppe Heizung bleiben die Etagen als kleine Überschrift.

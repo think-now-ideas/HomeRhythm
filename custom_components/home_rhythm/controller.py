@@ -138,6 +138,7 @@ class HomeRhythmController:
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self.req_none: set[str] = set()
         self.start_tab = "overview"  # Reiter beim Öffnen der Karte (Einrichtung → Weiteres)
+        self.ui_set: dict[str, Any] = {"show": ["v1", "v2", "v3"], "default": "v2"}  # 0.12.0: Oberflächen im Umschalter + Standard
         self.rooms: dict[str, dict[str, Any]] = {}
         self.manual: dict[str, E.Manual] = {}
         self.results: dict[str, E.Result] = {}  # Raum (ohne Abweichung je Thermostat)
@@ -206,6 +207,9 @@ class HomeRhythmController:
         self.dismissed = set(data.get("dismissed", []) or [])
         self.req_none = {k for k in (data.get("req_none") or []) if isinstance(k, str)}  # Voraussetzungen bewusst „ohne“
         self.start_tab = data.get("start_tab") if data.get("start_tab") in START_TABS else "overview"
+        ui = data.get("ui_set") or {}
+        show = [v for v in ("v1", "v2", "v3") if v in (ui.get("show") or [])] or ["v1", "v2", "v3"]
+        self.ui_set = {"show": show, "default": ui.get("default") if ui.get("default") in show else show[-1] if "v2" not in show else "v2"}
         for rid, o in (data.get("overrides") or {}).items():
             try:
                 until = dt_util.parse_datetime(o["until"])
@@ -271,6 +275,7 @@ class HomeRhythmController:
                 "dismissed": sorted(self.dismissed),
                 "req_none": sorted(self.req_none),
                 "start_tab": self.start_tab,
+                "ui_set": self.ui_set,
                 "observations": self.observations,
                 "radio": self.radio.dump(),
                 "overrides": {
@@ -1749,6 +1754,17 @@ class HomeRhythmController:
             "plan_level": E.LEVEL_NAMES.get(plan.level, plan.level),
         }
 
+    async def async_set_ui(self, show: list[str], default: str) -> None:
+        """0.12.0: welche Oberflächen der Umschalter zeigt und welche Standard ist (gilt für alle Geräte ohne eigene Wahl)."""
+        show = [v for v in ("v1", "v2", "v3") if v in show]
+        if not show:
+            raise ValueError("Mindestens eine Oberfläche muss sichtbar sein")
+        if default not in show:
+            raise ValueError("Der Standard muss eine sichtbare Oberfläche sein")
+        self.ui_set = {"show": show, "default": default}
+        await self.async_save()
+        self.hass.bus.async_fire(EVENT_UPDATED, {})
+
     async def async_set_start_tab(self, tab: str) -> None:
         if tab not in START_TABS:
             raise ValueError("Unbekannter Reiter")
@@ -2484,6 +2500,7 @@ class HomeRhythmController:
         }
         return {
             "start_tab": self.start_tab,
+            "ui_set": self.ui_set,
             "requirements": R.state(self),
             "energy": energy,
             "modes": {

@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.11.4";
+export const V2_VERSION = "0.12.0";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -184,6 +184,39 @@ const num0 = (v) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString("de
 const minHm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
+/** 0.12.0: UI v3 – nur eigene Klassen (v3…) bzw. unter .v3, damit nichts mit v1/v2 kollidiert. */
+const CSS3 = `
+  .v3{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
+    --v2org:#b45309;--v2orgbg:rgba(232,131,58,.16);--v2err:var(--error-color,#c62828);--v2errbg:rgba(219,68,55,.13);--v2ok:#2e7d32;--v2okbg:rgba(46,125,50,.12)}
+  .v3 .v3nm{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;white-space:normal}
+  .v3 .v3nm .tag{display:inline-flex;font-size:11.5px;font-weight:600;border-radius:6px;padding:0 6px;white-space:nowrap}
+  .v3 .v3nm .tag.o{background:var(--v2orgbg);color:var(--v2org)} .v3 .v3nm .tag.r{background:var(--v2errbg);color:var(--v2err)} .v3 .v3nm .tag.g{background:var(--v2soft);color:var(--v2sub);border:1px solid var(--v2line)} .v3 .v3nm .tag.v{background:#e3eefc;color:#1976d2}
+  .v3 .v3r.open{background:var(--v2soft)}
+  .v3 .v3bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 6px}
+  .v3 .v3tog{border:1px solid var(--v2line);background:var(--card-background-color);color:var(--primary-text-color);border-radius:14px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer;min-height:32px}
+  .v3 .v3sum{font-size:12.5px;color:var(--v2sub)} .v3 .sp{flex:1}
+  .v3 .v3panel{border:1px solid var(--v2line);border-radius:10px;padding:8px 10px;margin:4px 0 8px;display:flex;flex-direction:column;gap:6px}
+  .v3 .v3panel>div{display:flex;gap:6px;flex-wrap:wrap;align-items:center} .v3 .v3l{width:96px;font-size:12.5px;color:var(--v2sub)}
+  .v3 .v3panel label{font-size:13px;color:var(--v2sub)} .v3 .v3panel select{font:inherit;font-size:13px;border:1px solid var(--v2line);border-radius:7px;padding:2px 4px;margin-left:3px;background:var(--card-background-color);color:var(--primary-text-color)}
+  .v3 .v3l1>.ovgh{padding-left:14px} .v3 .v3l1>.ovgh b{font-size:12.5px} .v3 .v3l2>.ovgh{padding-left:28px} .v3 .v3l2>.ovgh b{font-size:12px;font-weight:600}
+  .v3 .v3exp{padding:8px 12px 12px 52px;border-bottom:1px solid var(--v2line);background:var(--v2soft)}
+  .v3.narrow .v3exp{padding:8px}
+  .v3 .v3exp .actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  .v3 .v3wk{display:grid;grid-template-columns:28px 1fr;gap:3px 8px;align-items:center;font-size:12px;color:var(--v2sub);max-width:760px}
+  .v3 .v3wk .wb{height:12px;border-radius:4px} .v3 .v3wk .td{color:var(--primary-color);font-weight:700}
+  .v3 .v3ax{display:flex;justify-content:space-between;font-size:11px;color:var(--v2sub);margin-left:36px;max-width:724px}
+  .v3 .v3edit{border:2px solid var(--primary-color);border-radius:12px;margin:6px 6px 10px;overflow:hidden;background:var(--card-background-color)}
+  .v3 .v3new{padding:0 10px 10px}
+  .v3 .v3ebar{display:flex;gap:10px;align-items:center;background:var(--primary-color);color:var(--text-primary-color,#fff);padding:8px 12px;flex-wrap:wrap}
+  .v3 .v3new .v3ebar{margin:0 -10px 8px}
+  .v3 .v3ebar b{font-size:15px} .v3 .v3dirty{font-size:13px} .v3 .v3err{font-size:13px;background:rgba(255,255,255,.2);border-radius:6px;padding:1px 6px}
+  .v3 .v3eb{border:1px solid #fff;background:transparent;color:inherit;border-radius:16px;padding:5px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:34px}
+  .v3 .v3eb.pri{background:#fff;color:var(--primary-color);font-weight:600} .v3 .v3eb[disabled]{opacity:.55;cursor:default}
+  .v3 .v3edit .rtabs{padding:0 10px} .v3 .v3ebody{padding:10px}
+  .v3 .v3adds{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
+  .v3.narrow .ovr2 .chev{display:none}
+`;
+
 /** Methoden, die auf HomeRhythmCard.prototype gelegt werden (Präfix _v2). */
 const M = {
   _v2State() {
@@ -206,8 +239,7 @@ const M = {
 
   /** Umschalter „UI v1 | UI v2“ – auch in UI v1 oben eingeblendet. */
   _v2UiSwitch() {
-    const v = this._uiVersion();
-    return `<span class="vseg ui" role="group" aria-label="Ansicht"><button data-a="uiset" data-v="v1" class="${v === "v1" ? "on" : ""}">UI v1</button><button data-a="uiset" data-v="v2" class="${v === "v2" ? "on" : ""}">UI v2</button></span>`;
+    return this._uiSwitchHtml("vseg ui");  // 0.12.0: sichtbare Oberflächen aus Einrichtung → Anzeige
   },
 
   _v2Soon(name) {
@@ -682,7 +714,7 @@ const M = {
   /** Fokus in einem Eingabefeld von UI v2 → Aktualisierung aufschieben. */
   _v2Typing() {
     const a = this.shadowRoot && this.shadowRoot.activeElement;
-    return !!(a && this._uiVersion() === "v2" && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.closest(".v2"));
+    return !!(a && this._uiVersion() !== "v1" && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.closest(".v2"));
   },
 
   _v2Room(r, narrow) {
@@ -1079,7 +1111,19 @@ const M = {
   },
   /** Änderungen an Eingabefeldern (Zeit, Stufe, Standard-Stufe). */
   _v2Change(a, t) {
+    if (this._uiVersion() === "v3" && this._v3Change(a, t)) return true;  // 0.12.0
     if (a === "v2hgrp") { this._setPref("v2HGroup", t.checked); this._render(); return true; }  // 0.11.4
+    if (a === "v3uishow" || a === "v3uidef") {  // 0.12.0: Oberflächen im Umschalter / Standard (nur Admin, serverseitig)
+      const us = this._data.ui_set || { show: ["v1", "v2", "v3"], default: "v2" };
+      let show = [...us.show], def = us.default;
+      if (a === "v3uishow") show = t.checked ? [...new Set([...show, t.dataset.v])] : show.filter((x) => x !== t.dataset.v);
+      else def = t.dataset.v;
+      show = ["v1", "v2", "v3"].filter((x) => show.includes(x));
+      if (!show.length) { t.checked = true; return true; }
+      if (!show.includes(def)) def = show.includes("v3") ? "v3" : show[0];
+      this._ws({ type: "home_rhythm/ui/set", show, default: def }).then(() => this._fetch()).catch((e) => alert(e.message || e));
+      return true;
+    }
     const st = this._v2State(), r = this._data.rooms.find((q) => q.id === st.room);
     // 0.10.2: neuer Raum – Bereich gewählt → Name und Thermostate des Bereichs vorschlagen (Art bleibt, wenn schon gewählt)
     if (a === "field" && t.dataset.f === "area_id" && this._editor && this._editor.isNew) {
@@ -1450,10 +1494,17 @@ const M = {
     const st = this._v2State(), ui = this._uiVersion();
     const yaml = (lay) => `type: custom:home-rhythm-card\narea: kueche\nlayout: ${lay}\nui: v2`;
     return `<div class="v2set"><div class="v2box"><h3>Diese Karte <small class="vhint">je Gerät/Browser gemerkt</small></h3>
-        <label class="erow"><span>Ansicht</span><span class="vseg"><button data-a="uiset" data-v="v1" class="${ui === "v1" ? "on" : ""}">UI v1</button><button data-a="uiset" data-v="v2" class="${ui === "v2" ? "on" : ""}">UI v2</button></span></label>
+        <label class="erow"><span>Ansicht</span><span class="vseg">${this._uiShow().map((k) => `<button data-a="uiset" data-v="${k}" class="${ui === k ? "on" : ""}">UI ${k}</button>`).join("")}</span></label>
         <label class="erow"><span>Haus/Abläufe als</span><span class="vseg"><button data-a="v2lay" data-v="tiles" class="${st.lay === "tiles" ? "on" : ""}">Kacheln</button><button data-a="v2lay" data-v="rows" class="${st.lay === "rows" ? "on" : ""}">Zeilen</button></span></label>
         <label class="erow"><span>Start-Reiter</span><select class="vinp" data-a="v2start">${[["house", "Haus"], ["rooms", "Räume"], ["flows", "Abläufe"], ["setup", "Einrichtung"]].map(([k, n]) => `<option value="${k}" ${this._pref("v2Start", "house") === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
         <div class="vhint">Für alle Geräte festlegen: Karten-Option <code>ui: v1</code> oder <code>ui: v2</code> in der Karte.</div></div>
+      ${this._admin ? (() => {  // 0.12.0: Oberflächen für alle Geräte
+        const us = this._data.ui_set || { show: ["v1", "v2", "v3"], default: "v2" };
+        return `<div class="v2box"><h3>Oberfläche für alle <small class="vhint">gilt, wo auf dem Gerät nichts gewählt ist</small></h3>
+          <div class="erow"><span>im Umschalter</span><span>${["v1", "v2", "v3"].map((k) => `<label style="margin-right:12px"><input type="checkbox" data-a="v3uishow" data-v="${k}" ${us.show.includes(k) ? "checked" : ""}> UI ${k}</label>`).join("")}</span></div>
+          <div class="erow"><span>Standard</span><span>${us.show.map((k) => `<label style="margin-right:12px"><input type="radio" name="v3uidef" data-a="v3uidef" data-v="${k}" ${us.default === k ? "checked" : ""}> UI ${k}</label>`).join("")}</span></div>
+          <div class="vhint">Nur eine angehakt → kein Umschalter. Raumkarten zeigen bei UI v3 die Ansicht von UI v2; <code>ui:</code> in einer Karte hat Vorrang.</div></div>`;
+      })() : ""}
       <div class="v2box"><h3>Raumkarten im Dashboard</h3><div class="vhint">Eine Raumkarte zeigt einen Raum; <code>layout: knopf</code> ist der kleine Knopf. Mit <code>ui: v2</code> öffnet ein Tippen auf die Fläche den Raum in UI v2.</div>
         <pre class="code">${esc(yaml("knopf"))}</pre></div></div>`;
   },
@@ -1642,6 +1693,7 @@ const M = {
   // ---------------------------------------------------------------- Klicks
   /** true = erledigt. Wird von _onClick der Karte zuerst gefragt, wenn UI v2 aktiv ist. */
   async _v2Click(a, v, t, e) {
+    if (this._uiVersion() === "v3" && await this._v3Click(a, v, t, e)) return true;  // 0.12.0
     const st = this._v2State();
     switch (a) {
       case "v2tab": if ((v !== "rooms" && !this._v2Leave()) || (v !== "flows" && !this._v2FLeave())) return true; if (v === "flows") st.flow = null; st.tab = v; st.mel = false; this._render(); return true;
@@ -1710,6 +1762,260 @@ const M = {
       case "v2haf": this._setPref("v2HA", !this._pref("v2HA", true)); this._render(); return true;
       default: return false;
     }
+  },
+
+  // ================================================================ 0.12.0: UI v3 – Liste wie UI v1, Bearbeiten-Modus, Einrichtung wie UI v2
+  // Entwurf „Eine Oberfläche (UI v3), Entwurf 4“. Nutzt die Bausteine aus v1 (Kopf, Zeitleiste „Heute“, Woche, Verlauf, Bedien-Fenster)
+  // und die Editoren aus v2 (Plan, Regeln, Geräte, Klima, Mehr; Ablauf Wann · Geräte · Mehr) – keine zweite Logik.
+  _v3State() {
+    if (!this._v3s) this._v3s = { tab: "house", open: new Set(), edit: null, vopen: false };
+    return this._v3s;
+  },
+  _v3Html(shared) {
+    const s3 = this._v3State(), st = this._v2State(), narrow = this.clientWidth && this.clientWidth < 620;
+    if ((this._editor && this._editor.v2 && this._editor.isNew && st.newRoom) || (this._fedit && this._fedit.v2 && this._fedit.isNew)) s3.tab = "house";
+    const tabs = [["house", "Haus"], ...(this._admin ? [["setup", "Einrichtung"]] : [])];
+    if (!tabs.some(([k]) => k === s3.tab)) s3.tab = "house";
+    const top = `<div class="v2"><div class="vtop"><div class="title">${shared.WORDMARK}${this._admin ? `<button class="gear" data-a="nav" data-v="/config/integrations/integration/home_rhythm" title="HomeRhythm in Home Assistant konfigurieren">⚙️</button>` : ""}</div>
+      ${this._uiSwitchHtml("vseg ui")}<div class="vtabs">${tabs.map(([k, l]) => `<button data-a="v3tab" data-v="${k}" class="${s3.tab === k ? "on" : ""}">${l}</button>`).join("")}</div></div></div>`;
+    let body;
+    if (s3.tab === "setup") body = `<div class="v2 ${narrow ? "narrow" : ""}">${this._v2Setup(narrow)}</div>`;
+    else if (st.imp && this._admin) body = `<div class="v2 ${narrow ? "narrow" : ""}">${this._v2Imp(narrow)}</div>`;
+    else body = `${this._reqBanner()}${this._headerHtml()}<div class="ovgrid"><div class="ovleft" id="ovleft">${this._v3List()}</div><div class="ovright" id="ovright">${this._timelineHtml()}</div></div>`;
+    return `<style>${CSS}${CSS3}</style><div class="v3 ${narrow ? "narrow" : ""}">${top}${body}</div>`;
+  },
+
+  /** Arten wie im Haus von UI v2 (Heizung · Arten der Abläufe · Reaktionen). */
+  _v3Arts() { return this._v2HArts(); },
+  _v3Groups() {
+    const g = this._pref("v3G", ["type", "floor", "none"]);
+    return [0, 1, 2].map((i) => ["none", "type", "floor", "art"].includes(g[i]) ? g[i] : "none");
+  },
+
+  /** Liste links: Räume und Abläufe zum gewählten Zeitpunkt (wie die Übersicht in UI v1), gruppiert in bis zu 3 Ebenen. */
+  _v3List() {
+    this._dayCache = this._dayCache || {};
+    const key = this._dayKey(), ds = this._dayCache[key] || this._dayLast;
+    if (!this._dayCache[key]) this._loadDay(key);
+    if (!ds) return `<div class="tile"><div class="hint" style="padding:14px">Lade …</div></div>`;
+    if (ds.error) return `<div class="tile"><div class="err" style="padding:14px">${esc(ds.error)}</div></div>`;
+    if (this._dayCache[key]) this._dayLast = ds;
+    const at = this._atFromDay(ds, this._selMin()), stale = !this._dayCache[key];
+    const d = this._data, s3 = this._v3State(), st = this._v2State(), atNow = this._atNow(), meta = (d.flows || {}).meta || {};
+    const live = Object.fromEntries(d.rooms.map((r) => [r.id, r])), items = Object.fromEntries(((d.flows && d.flows.items) || []).map((x) => [x.id, x]));
+    const areaFloor = Object.fromEntries(d.areas.map((a) => [a.id, a.floor_id])), floorName = Object.fromEntries(d.floors.map((f) => [f.id, f.name]));
+    const floorOrder = [...d.floors].sort((a, b) => (b.level ?? 0) - (a.level ?? 0)).map((f) => f.name).concat(["mehrere Etagen", "ohne Etage"]);
+    const arts = this._v3Arts(), artName = Object.fromEntries(arts), selArt = new Set(this._pref("v3Art", []).filter((k) => artName[k]));
+    const stf = this._pref("v3St", "all");
+    // Einträge
+    const list = [];
+    for (const r of at.rooms || []) {
+      const lr = live[r.id] || {};
+      const fl = floorName[areaFloor[r.area_id || lr.area_id]] || "ohne Etage";
+      const warm = !r.paused && r.hvac !== "off" && (atNow ? (lr.climate || {}).hvac_action === "heating" : r.level !== "absenkung" && r.level !== "nacht");
+      list.push({ k: "r:" + r.id, t: "room", id: r.id, r, lr, art: "heat", floor: fl, act: warm, hand: !!(atNow && lr.manual), msg: !!this._v2RoomTag(lr) && lr.enabled !== false, paused: !!r.paused });
+    }
+    const atFlows = Object.fromEntries((at.flows || []).map((f) => [f.id, f]));
+    for (const it of (d.flows && d.flows.items) || []) {
+      const f = atFlows[it.id] || null;
+      const fls = [...new Set((it.resolved || []).map((x) => floorName[areaFloor[x.area_id]] || null))];
+      const fl = !fls.length || fls.every((x) => !x) ? "ohne Etage" : fls.length === 1 ? fls[0] : "mehrere Etagen";
+      const stName = f && f.state, act = !!f && f.enabled && ["open", "on", "pos"].includes(stName);
+      const bad = this._v2FBad(it) || (this._v2FTag(it) || [])[0] === "r";
+      list.push({ k: "f:" + it.id, t: "flow", id: it.id, f, it, art: it.type === "react" ? "react" : it.kind, floor: fl, act, hand: !!(atNow && it.hand), msg: !!bad, paused: !it.enabled || (f && !f.state && it.type === "plan") });
+    }
+    const shown = list.filter((x) => (!selArt.size || selArt.has(x.art)) && (stf === "all" || (stf === "act" && x.act) || (stf === "hand" && x.hand) || (stf === "msg" && x.msg) || (stf === "nopause" && !x.paused)));
+    // Gruppen
+    const G = this._v3Groups().filter((g, i, a) => g !== "none" && a.indexOf(g) === i);
+    const keyOf = (x, g) => g === "type" ? (x.t === "room" ? "Räume" : "Abläufe") : g === "floor" ? x.floor : g === "art" ? (artName[x.art] || x.art) : "";
+    const ordOf = (g) => g === "type" ? ["Räume", "Abläufe"] : g === "floor" ? floorOrder : arts.map((a) => a[1]);
+    const sumOf = (xs) => {
+      const rs = xs.filter((x) => x.t === "room"), fs = xs.filter((x) => x.t === "flow");
+      return [rs.length ? `${rs.length} ${rs.length === 1 ? "Raum" : "Räume"} · ${rs.filter((x) => x.act).length} ${atNow ? "heizen" : "warm"}` : "", fs.length ? `${fs.length} ${fs.length === 1 ? "Ablauf" : "Abläufe"}${fs.some((x) => x.act) ? ` · ${fs.filter((x) => x.act).length} offen/an` : ""}` : ""].filter(Boolean).join(" · ");
+    };
+    const fold = new Set(this._pref("v3Fold", []));
+    const rowsHtml = (xs) => `<div class="tile list">${xs.map((x) => this._v3Row(x, at, meta)).join("")}</div>`;
+    const walk = (xs, depth, path) => {
+      if (depth >= G.length) return rowsHtml(xs);
+      const g = G[depth], ord = ordOf(g), m = new Map();
+      for (const x of xs) { const k = keyOf(x, g); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+      return [...m.entries()].sort((a, b) => (ord.indexOf(a[0]) + 1 || 99) - (ord.indexOf(b[0]) + 1 || 99)).map(([k, ys]) => {
+        const fk = `${path}/${k}`, closed = fold.has(fk);
+        return `<div class="ovgrp v3l${depth}"><button class="ovgh" data-a="v3fold" data-v="${esc(fk)}" aria-expanded="${!closed}"><b>${closed ? "▸" : "▾"} ${esc(depth === 0 ? k.toUpperCase() : k)}</b><small>${esc(sumOf(ys))}</small></button>${closed ? "" : walk(ys, depth + 1, fk)}</div>`;
+      }).join("");
+    };
+    // Ansicht ▾ (eingeklappt: Zusammenfassung + Schnellfilter)
+    const gName = { none: "keine", type: "Räume / Abläufe", floor: "Etage", art: "Art" }, stName = { all: "alle", act: atNow ? "aktiv jetzt" : "aktiv dann", hand: "von Hand", msg: "mit Meldung", nopause: "ohne pausierte" };
+    const artPills = (cls) => `<button class="${cls} ${selArt.size ? "" : "on"}" data-a="v3art" data-v="">Alles</button>` + arts.map(([k, l]) => `<button class="${cls} ${selArt.has(k) ? "on" : ""}" data-a="v3art" data-v="${k}">${esc(l)}</button>`).join("");
+    const bar = `<div class="v3bar"><button class="v3tog" data-a="v3view" aria-expanded="${s3.vopen}">⚙ Ansicht ${s3.vopen ? "▴" : "▾"}</button>
+      <span class="v3sum">Gruppen: <b>${esc(G.map((g) => gName[g]).join(" › ") || "keine")}</b> · <b>${esc(stName[stf] || "alle")}</b></span><span class="sp"></span>${s3.vopen ? "" : artPills("chip")}</div>
+      ${s3.vopen ? `<div class="v3panel"><div><span class="v3l">Gruppieren</span>${this._v3Groups().map((g, i) => `<label>${i + 1}. Ebene <select data-a="v3g" data-v="${i}">${Object.entries(gName).map(([k, n]) => `<option value="${k}" ${g === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`).join("")}</div>
+        <div><span class="v3l">Art</span>${artPills("chip")}</div>
+        <div><span class="v3l">Zustand</span>${Object.entries(stName).map(([k, n]) => `<button class="chip ${stf === k ? "on" : ""}" data-a="v3st" data-v="${k}">${esc(n)}</button>`).join("")}</div>
+        <div class="hint">Wird auf diesem Gerät gemerkt.</div></div>` : ""}`;
+    // Neu anlegen (Bearbeiten-Modus oben)
+    let fresh = "";
+    if (this._editor && this._editor.v2 && this._editor.isNew && st.newRoom) fresh = `<div class="v2 v3edit v3new">${this._v2NewRoom(false)}</div>`;
+    else if (this._fedit && this._fedit.v2 && this._fedit.isNew) fresh = this._v3FlowEdit(null);
+    const adds = this._admin ? `<div class="v3adds"><button class="btn sm" data-a="add">+ Raum</button><button class="btn sm" data-a="fnew">+ Ablauf</button>${(d.ha_import || {}).open ? `<button class="btn sm" data-a="v2imp" data-v="">📥 Aus HA übernehmen · ${Number(d.ha_import.open) || 0} offen</button>` : ""}</div>` : "";
+    return `<div class="${stale ? "stale" : ""}">${bar}${fresh}${shown.length ? walk(shown, 0, "") : `<div class="hint" style="padding:12px">Nichts für diesen Filter.</div>`}${adds}</div>`;
+  },
+
+  /** Eine Zeile (Raum oder Ablauf) wie in der Übersicht von UI v1 – mit Etikett aus UI v2; darunter aufgeklappt bzw. Bearbeiten. */
+  _v3Row(x, at, meta) {
+    const s3 = this._v3State(), atNow = this._atNow(), open = s3.open.has(x.k), editing = s3.edit === x.k;
+    const COLORS = (this._v2Shared || {}).COLORS || {};
+    if (x.t === "room") {
+      const r = x.r, lr = x.lr, off = r.hvac === "off", tag = this._v2RoomTag(lr);
+      let ico, icoT;
+      if (atNow) [ico, icoT] = this._icon(lr);
+      else [ico, icoT] = r.manual ? ["✋", "Hand-Änderung"] : off ? ["⏻", "aus"] : r.level === "nacht" || r.level === "absenkung" ? ["💤", r.level_name || r.level] : ["🔥", "warm"];
+      const next = r.next_at ? ` · bis ${r.next_at.slice(0, 10) !== at.date ? "morgen " : ""}${r.next_at.slice(11, 16)}, dann ${r.next_level_name || ""}${r.next_temp != null ? ` ${num(r.next_temp)} °C` : ""}` : "";
+      const why = r.paused ? "pausiert – HomeRhythm steuert nicht" : atNow && lr.manual ? `✋ von Hand bis ${hm(lr.manual.until)}` : `${r.reason || ""}${next}`;
+      const lvl = off ? "aus" : r.level;
+      const row = `<div class="ovr2 v3r ${r.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
+        <button class="ico icob" data-a="qroom" data-v="${esc(r.id)}" title="${esc(icoT)} – antippen: bedienen">${ico}</button>
+        <span class="nm"><span class="v3nm">${esc(r.name)}${tag ? ` <span class="tag ${tag[0]}" title="${esc(tag[2] || "")}">${esc(tag[1])}</span>` : ""}</span></span>
+        <span class="num">${atNow ? num((lr.climate || {}).current_temperature) + " °" : "–"}<small>Ist</small></span>
+        <span class="num">${r.paused ? "–" : off ? "aus" : num(r.temperature) + " °"}<small>Soll</small></span>
+        <span class="why">${r.paused ? "" : `<span class="lvl" style="background:${COLORS[lvl] || "#888"}">${esc(off ? "aus" : r.level_name || r.level)}</span>`}<span class="txt">${esc(why)}</span></span>
+        <span class="chev">${open ? "⌃" : "›"}</span></div>`;
+      return row + (editing ? this._v3RoomEdit(lr) : open ? this._v3RoomExp(lr) : "");
+    }
+    const it = x.it, f = x.f, n = (it.resolved || []).length, plan = it.type === "plan";
+    const unit = it.kind === "cover" ? (n === 1 ? "Rollladen" : "Rollläden") : (n === 1 ? "Gerät" : "Geräte");
+    const tag = this._v2FTag(it);
+    const hold = atNow && it.hold ? ` · ✋ bis ${hm(it.hold)}` : atNow && it.hand ? ` · ✋ ${it.hand.src || "von Hand"}` : "";
+    const stTxt = !plan ? "wartet" : !it.enabled ? "pausiert" : f && f.state ? (meta.state_names || {})[f.state] || f.state : "ruht";
+    const sub = !plan ? (this._v2FWhy(it) || "") : !it.enabled ? "ausgeschaltet" : (f && f.why) || "";
+    const nxt = plan ? (f && f.next ? `nächster: ${minHm(f.next.minute)} → ${f.next.text}` : "nächster: –") : (() => { const l = this._v2FLast(it); return l ? `zuletzt ${hm(l.at)} ${l.ok ? "✓" : "✗"}` : ""; })();
+    const row = `<div class="ovr2 fl v3r ${x.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
+      <button class="ico icob" data-a="qflow" data-v="${esc(it.id)}" title="antippen: Geräte von Hand schalten">${esc(it.icon || "⏱")}</button>
+      <span class="nm"><span class="v3nm">${esc(it.name)}${tag && tag[0] !== "ok" ? ` <span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}</span><small>${plan ? `${n} ${unit}` : "Reaktion"}${esc(hold)}</small></span>
+      <span class="fs2"><b>${esc(stTxt)}</b><small>${esc(sub)}</small></span>
+      <span class="fx2"><small>${esc(nxt)}</small>${plan && f && f.enabled ? this._v3Strip(f.strip) : ""}</span>
+      <span class="chev">${open ? "⌃" : "›"}</span></div>`;
+    return row + (editing ? this._v3FlowEdit(it) : open ? this._v3FlowExp(it) : "");
+  },
+  _v3Strip(strip) {
+    if (!strip || !strip.length) return "";
+    const SC = { on: "#f5a623", off: "#d5d9de", open: "#f0c36d", closed: "#2a3a7a", pos: "#7fa7d9" }, stops = [];
+    let i = 0;
+    while (i < strip.length) { let j = i; while (j < strip.length && strip[j] === strip[i]) j++; stops.push(`${strip[i] ? SC[strip[i]] || "#bbb" : "#eceef1"} ${(i / strip.length * 100).toFixed(2)}% ${(j / strip.length * 100).toFixed(2)}%`); i = j; }
+    return `<span class="mbar" style="background:linear-gradient(to right, ${stops.join(", ")})"><i style="left:${(this._selMin() / 1440 * 100).toFixed(2)}%"></i></span>`;
+  },
+
+  /** Aufgeklappter Raum: Woche, Verlauf, Heute anders, Hinweise, Knöpfe. */
+  _v3RoomExp(room) {
+    const m = room.manual;
+    return `<div class="v3exp">
+      ${this._foreignHtml(room)}${this._stuckHtml(room)}${this._v2TipsHtml ? this._v2TipsHtml(room) : ""}
+      ${this._todayHtml(room)}
+      <div class="week" id="wk-${esc(room.id)}">${this._previews[room.id] ? this._weekHtml(this._previews[room.id]) : `<span></span><span class="hint">Woche wird geladen …</span>`}</div>
+      <div class="histhd"><b>Verlauf</b>${[[24, "24 h"], [72, "3 Tage"], [168, "7 Tage"]].map(([h, n]) => `<button class="seg ${this._histHours === h ? "on" : ""}" data-a="histh" data-v="${h}">${n}</button>`).join("")}</div>
+      <div class="hist" data-room="${esc(room.id)}"></div>
+      <div class="actions"><button class="btn" data-a="qroom" data-v="${esc(room.id)}">🎛 Bedienen</button>
+        ${m ? `<button class="btn" data-a="clear" data-v="${esc(room.id)}">Zurück zum Plan</button>` : ""}
+        ${this._admin ? `<button class="btn pri" data-a="v3edit" data-v="r:${esc(room.id)}">✎ Bearbeiten</button>` : ""}
+        <span class="sp"></span>${(room.climates || []).map((t) => `<button class="btn" data-a="more" data-v="${esc(t.entity_id)}">${(room.climates || []).length > 1 ? esc(t.name) : "Thermostat"} ⤴</button>`).join("")}</div></div>`;
+  },
+  /** Aufgeklappter Ablauf: Woche, letzte Einträge, Knöpfe. */
+  _v3FlowExp(it) {
+    const plan = it.type === "plan", SC = { on: "#f5a623", off: "#d5d9de", open: "#f0c36d", closed: "#2a3a7a", pos: "#7fa7d9" };
+    const lbl = it.day_labels || ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+    const week = plan && (it.week || []).length ? `<div class="v3wk">${it.week.map((strip, i) => {
+      const stops = []; let a = 0;
+      while (a < strip.length) { let b = a; while (b < strip.length && strip[b] === strip[a]) b++; stops.push(`${strip[a] ? SC[strip[a]] || "#bbb" : "#eceef1"} ${(a / strip.length * 100).toFixed(2)}% ${(b / strip.length * 100).toFixed(2)}%`); a = b; }
+      return `<span class="${i === 0 ? "td" : ""}">${esc(lbl[i] || "")}</span><span class="wb" style="background:linear-gradient(to right, ${stops.join(", ")})"></span>`;
+    }).join("")}</div><div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>` : it.wait ? `<div class="hint">${esc(it.wait)}</div>` : "";
+    const log = (it.log || []).slice(0, 3).map((l) => `<div class="hint">${esc(new Date(l.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }))} · ${esc(l.text)}</div>`).join("");
+    return `<div class="v3exp">${plan ? `<div class="hint" style="margin-bottom:6px">${esc(it.cond_text ? `gilt nur wenn ${it.cond_text}` : "")}</div>` : `<div class="hint">${esc((it.trigger_texts || []).join(" · "))}</div>`}${week}${log}
+      <div class="actions"><button class="btn" data-a="qflow" data-v="${esc(it.id)}">🎛 Bedienen</button>${plan ? `<button class="btn" data-a="fapply" data-v="${esc(it.id)}">Jetzt wie geplant</button>` : ""}
+        ${this._admin ? `<button class="btn pri" data-a="v3edit" data-v="f:${esc(it.id)}">✎ Bearbeiten</button>` : ""}</div></div>`;
+  },
+
+  /** Bearbeiten-Modus Raum: blaue Leiste, Reiter aus UI v2 (Plan · Regeln · Geräte · Klima · Mehr). */
+  _v3RoomEdit(r) {
+    const st = this._v2State();
+    st.room = r.id;
+    const ac = (r.ac_entities || []).length > 0, tabs = [["plan", "Plan"], ["rules", "Regeln"], ["dev", "Geräte"], ...(ac ? [["ac", "Klima"]] : []), ["more", "Mehr"]];
+    if (!tabs.some(([k]) => k === st.rtab)) st.rtab = "plan";
+    this._v2Ed(r);
+    const dirty = this._v2Dirty(), err = st.saveErr || (this._editor && this._editor.error) || "";
+    return `<div class="v2 v3edit"><div class="v3ebar">✎ <b>Bearbeiten: ${esc(r.name)}</b><span class="sp"></span>${dirty ? `<span class="v3dirty">● geändert</span>` : ""}${err ? `<span class="v3err">${esc(err)}</span>` : ""}
+        <button class="v3eb" data-a="v3cancel">Abbrechen</button><button class="v3eb pri" data-a="v3save" ${dirty ? "" : "disabled"}>Speichern</button></div>
+      <div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2rtab" data-v="${k}" class="${st.rtab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="v3ebody">${st.rtab === "plan" ? this._v2Plan(r) : this._v2RoomTab(r, st.rtab)}</div></div>`;
+  },
+  /** Bearbeiten-Modus Ablauf (it = null: neuer Ablauf aus der Vorlage). */
+  _v3FlowEdit(it) {
+    const st = this._v2State(), isNew = !it;
+    const ed = isNew ? this._fedit : this._v2FEd(it), f = ed.flow, plan = f.type === "plan";
+    st.flow = isNew ? "__new" : it.id;
+    const tabs = [["when", plan ? "Wann" : "Auslöser & Schritte"], ...(plan ? [["dev", "Geräte"]] : []), ["more", "Mehr"]];
+    if (!tabs.some(([k]) => k === st.ftab)) st.ftab = "when";
+    const dirty = this._v2FDirty(), err = st.fsaveErr || ed.error || "";
+    return `<div class="v2 v3edit ${isNew ? "v3new" : ""}"><div class="v3ebar">${isNew ? "＋" : "✎"} <b>${isNew ? `Neu: ${esc(f.name || (plan ? "Zeitplan" : "Reaktion"))}` : `Bearbeiten: ${esc(it.name)}`}</b><span class="sp"></span>${dirty && !isNew ? `<span class="v3dirty">● geändert</span>` : ""}${err ? `<span class="v3err">${esc(err)}</span>` : ""}
+        <button class="v3eb" data-a="v3cancel">Abbrechen</button><button class="v3eb pri" data-a="v3save" ${dirty ? "" : "disabled"}>${isNew ? "Anlegen" : "Speichern"}</button></div>
+      <div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2ftab" data-v="${k}" class="${st.ftab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="v3ebody">${this._datalists()}${this._v2FTab(it, f, st.ftab)}</div></div>`;
+  },
+
+  /** Klicks in UI v3 – vor den Klicks von UI v2 und v1. true = erledigt. */
+  async _v3Click(a, v, t, e) {
+    const s3 = this._v3State(), st = this._v2State();
+    const leave = () => this._v2Leave() && this._v2FLeave();
+    const startEdit = (k) => {
+      if (s3.edit && s3.edit !== k && !leave()) return;
+      s3.edit = k; s3.open.add(k); s3.tab = "house"; st.imp = false;
+      const [t2, id] = [k.slice(0, 1), k.slice(2)];
+      if (t2 === "r") { st.room = id; st.rtab = st.rtab || "plan"; st.sel = null; st.saveErr = ""; }
+      else { st.flow = id; st.ftab = "when"; st.fsaveErr = ""; }
+      this._render();
+    };
+    switch (a) {
+      case "v3tab": if (v !== "house" && s3.edit && !leave()) return true; if (v !== "house") s3.edit = null; s3.tab = v; st.imp = false; this._render(); return true;
+      case "v3open": {
+        if (e && e.target && e.target.closest("button, input, select, label") && e.target.closest("button, input, select, label") !== t) return true;
+        if (s3.edit === v) return true;
+        if (s3.open.has(v)) s3.open.delete(v); else { s3.open.add(v); if (v.startsWith("r:")) this._loadPreview(v.slice(2)); }
+        this._render(); return true;
+      }
+      case "v3edit": startEdit(v); return true;
+      case "v3cancel": {
+        if (this._fedit && this._fedit.v2 && this._fedit.isNew) { this._fedit = null; st.flow = null; st.fsaveErr = ""; this._render(); return true; }
+        if (s3.edit && s3.edit.startsWith("f:")) { this._fedit = null; st.fsaveErr = ""; } else { this._editor = null; st.sel = null; st.saveErr = ""; }
+        s3.edit = null; this._render(); return true;
+      }
+      case "v3save": {
+        const isFlow = (this._fedit && this._fedit.v2 && this._fedit.isNew) || (s3.edit && s3.edit.startsWith("f:"));
+        if (isFlow) {
+          const wasNew = !!(this._fedit && this._fedit.isNew);
+          await this._v2SaveFlow();
+          if (!st.fsaveErr) { s3.edit = null; if (wasNew && st.flow) s3.open.add("f:" + st.flow); }
+        } else {
+          const r = this._data.rooms.find((q) => q.id === st.room);
+          if (r) await this._v2SaveRoom(r);
+          if (!st.saveErr) { s3.edit = null; this._previews = {}; if (r) this._loadPreview(r.id); }
+        }
+        this._render(); return true;
+      }
+      case "v2newsave": await this._v2NewRoomSave(); if (!st.saveErr && st.room) { s3.open.add("r:" + st.room); this._loadPreview(st.room); } s3.tab = "house"; this._render(); return true;
+      case "add": if (!this._admin) return true; s3.tab = "house"; s3.edit = null; this._v2NewRoomStart(v); return true;
+      case "v2room": startEdit("r:" + v); return true;  // aus der Einrichtung: Raum im Haus bearbeiten
+      case "v2flow": if (e && e.target && e.target.closest("input, label.fsw")) return true; startEdit("f:" + v); return true;
+      case "edit": startEdit("r:" + v); return true;  // v1-Knopf „Zeiten bearbeiten“
+      case "v3fold": { const set = new Set(this._pref("v3Fold", [])); if (set.has(v)) set.delete(v); else set.add(v); this._setPref("v3Fold", [...set]); this._render(); return true; }
+      case "v3view": s3.vopen = !s3.vopen; this._render(); return true;
+      case "v3art": { const cur = new Set(this._pref("v3Art", [])); if (!v) cur.clear(); else if (cur.has(v)) cur.delete(v); else cur.add(v); this._setPref("v3Art", [...cur]); this._render(); return true; }
+      case "v3st": this._setPref("v3St", v); this._render(); return true;
+      case "v2impclose": st.imp = false; this._render(); return true;
+      default: return false;
+    }
+  },
+  _v3Change(a, t) {
+    if (a === "v3g") { const g = this._v3Groups(); g[Number(t.dataset.v)] = t.value; this._setPref("v3G", g); this._render(); return true; }
+    return false;
   },
 };
 
