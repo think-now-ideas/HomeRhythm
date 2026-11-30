@@ -2713,7 +2713,7 @@
         case "qall": q.all = q.all === v ? null : v; q.devs = {}; q.dirty = true; this._renderQ(); return true;
         case "qdev": q.devs[v] = t.dataset.s; q.dirty = true; this._renderQ(); return true;
         case "qplan": await this._ws({ type: "home_rhythm/flow/apply", flow_id: q.id }); this._q = null; this._renderQ(); await this._fetch(); return true;
-        case "qgo": { const id = q.id, type = q.type; this._q = null; this._renderQ(); if (this._knopf) { if (this._config.navigation_path) this._knopfNav(); return true; } if (type === "room") { this._tab = "heat"; this._open.add(id); this._loadPreview(id); } else { this._tab = "flows"; this._flowOpen.add(id); } this._render(); return true; }
+        case "qgo": { const id = q.id, type = q.type; this._q = null; this._renderQ(); if (this._knopf) { if (this._config.navigation_path) this._knopfNav(); return true; } if (this._uiVersion() === "v3" && this._v3State) { const s3 = this._v3State(); s3.tab = "house"; s3.open.add((type === "room" ? "r:" : "f:") + id); if (type === "room") this._loadPreview(id); this._render(); return true; } if (type === "room") { this._tab = "heat"; this._open.add(id); this._loadPreview(id); } else { this._tab = "flows"; this._flowOpen.add(id); } this._render(); return true; }
         case "qapply": await this._qApply(); return true;
       }
       return false;
