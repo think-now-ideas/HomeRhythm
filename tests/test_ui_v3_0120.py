@@ -92,3 +92,25 @@ async def test_v3_switch_settings(state, server):
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
+
+
+async def test_v3_gas_line_and_share(state, server):
+    """Gas wieder sichtbar: Zeile unter dem Kopf (heute · gestern · €), aufgeklappt 2-Stunden-Balken; Anteil im aufgeklappten Raum."""
+    snap = _with_flows(state[0])
+    snap.setdefault("energy", {})["gas"] = {"heating": {"entity_id": "sensor.gas_heute", "name": "Gas", "unit": "m³", "problem": None}, "water": None, "kwh_per_m3": 10}
+    snap["energy"]["gas_ct"] = 10
+    pg = await _open(server)
+    try:
+        await _v3(pg, snap)
+        t = await _until(pg, "Gas heute")
+        assert "gestern" in t and "14,4 m³" in t
+        await pg.evaluate("q('[data-a=v3gas]').click()")
+        await asyncio.sleep(0.3)
+        assert await pg.evaluate("document.getElementById('c').shadowRoot.querySelectorAll('.v3gas .gbars i').length") >= 12
+        assert await pg.evaluate("JSON.parse(localStorage.getItem('home_rhythm_prefs')).v3GasOpen") is True
+        await pg.evaluate("q('.v3r[data-v^=\"r:\"]').click()")
+        t = await _until(pg, "des Hauses")
+        assert "Gas heute ≈" in t
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)

@@ -213,6 +213,9 @@ const CSS3 = `
   .v3 .v3eb{border:1px solid #fff;background:transparent;color:inherit;border-radius:16px;padding:5px 14px;font:inherit;font-size:14px;cursor:pointer;min-height:34px}
   .v3 .v3eb.pri{background:#fff;color:var(--primary-color);font-weight:600} .v3 .v3eb[disabled]{opacity:.55;cursor:default}
   .v3 .v3edit .rtabs{padding:0 10px} .v3 .v3ebody{padding:10px}
+  .v3 .v3gas{border:1px solid var(--v2line);border-radius:12px;padding:4px 10px;margin:8px 0 0}
+  .v3 .v3gb{border:0;background:none;font:inherit;font-size:14px;color:var(--primary-text-color);cursor:pointer;padding:4px 0;text-align:left;width:100%}
+  .v3 .v3gs{color:var(--v2sub);font-size:13px}
   .v3 .v3adds{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
   .v3.narrow .ovr2 .chev{display:none}
 `;
@@ -1781,8 +1784,23 @@ const M = {
     let body;
     if (s3.tab === "setup") body = `<div class="v2 ${narrow ? "narrow" : ""}">${this._v2Setup(narrow)}</div>`;
     else if (st.imp && this._admin) body = `<div class="v2 ${narrow ? "narrow" : ""}">${this._v2Imp(narrow)}</div>`;
-    else body = `${this._reqBanner()}${this._headerHtml()}<div class="ovgrid"><div class="ovleft" id="ovleft">${this._v3List()}</div><div class="ovright" id="ovright">${this._timelineHtml()}</div></div>`;
+    else body = `${this._reqBanner()}${this._headerHtml()}${this._v3Gas()}<div class="ovgrid"><div class="ovleft" id="ovleft">${this._v3List()}</div><div class="ovright" id="ovright">${this._timelineHtml()}</div></div>`;
     return `<style>${CSS}${CSS3}</style><div class="v3 ${narrow ? "narrow" : ""}">${top}${body}</div>`;
+  },
+
+  /** Gas-Zeile unter dem Kopf (wie in UI v2): heute · gestern · Wärmepreis; aufgeklappt 2-Stunden-Balken. Nicht in der Vorschau. */
+  _v3Gas() {
+    if (!this._atNow()) return "";
+    const e = this._data.energy || {}, gas = this._v2Gas();
+    if (!(gas && gas.hasData)) {
+      return e.gas && e.gas.heating && e.gas.heating.problem ? `<div class="v2 v3gas"><span>🔥 Gas</span><b class="warnc" title="${esc(e.gas.heating.problem)}">Sensor prüfen ⚠</b></div>` : "";
+    }
+    const open = this._pref("v3GasOpen", false), eur = gas.today * gas.f * (e.gas_ct || 0) / 100;
+    const mx = Math.max(0.1, ...gas.bars.map((b) => b.m3)), mid = new Date(this._data.now); mid.setHours(0, 0, 0, 0);
+    return `<div class="v2 v3gas"><button class="v3gb" data-a="v3gas" aria-expanded="${open}">🔥 <span>Gas heute</span> <b>${num(gas.today)} m³</b> · ≈ ${num(gas.today * gas.f, 0)} kWh${e.gas_ct ? ` · ${num(eur, 2)} €` : ""}
+        <span class="v3gs">· gestern ${num(gas.yest)} m³${gas.wToday != null ? ` · Warmwasser ${num(gas.wToday)} m³` : ""}${e.heat_cost_gas != null ? ` · Wärme ≈ ${num(e.heat_cost_gas)} ct/kWh` : ""}</span> ${open ? "▴" : "▾"}</button>
+      ${open ? `<div class="gbars">${gas.bars.map((b) => `<i title="${esc(hm(new Date(b.t).toISOString()))}: ${num(b.m3, 2)} m³" style="height:${Math.max(2, b.m3 / mx * 100)}%;${b.t >= mid.getTime() ? "" : "opacity:.5"}"></i>`).join("")}</div>
+        <div class="gax"><span>gestern 0:00</span><span>heute 0:00</span><span>jetzt</span></div><div class="vhint">je 2 Stunden · Anteil je Raum: Raum aufklappen</div>` : ""}</div>`;
   },
 
   /** Arten wie im Haus von UI v2 (Heizung · Arten der Abläufe · Reaktionen). */
@@ -1914,6 +1932,10 @@ const M = {
       <div class="week" id="wk-${esc(room.id)}">${this._previews[room.id] ? this._weekHtml(this._previews[room.id]) : `<span></span><span class="hint">Woche wird geladen …</span>`}</div>
       <div class="histhd"><b>Verlauf</b>${[[24, "24 h"], [72, "3 Tage"], [168, "7 Tage"]].map(([h, n]) => `<button class="seg ${this._histHours === h ? "on" : ""}" data-a="histh" data-v="${h}">${n}</button>`).join("")}</div>
       <div class="hist" data-room="${esc(room.id)}"></div>
+      ${(() => {  // Gas-Anteil des Raums (wie Raum-Seite UI v2)
+        const sh = this._atNow() && this._v2GasShare ? this._v2GasShare(room) : null;
+        return sh ? `<div class="hint" style="margin-top:6px" title="Haus-Gas heute, verteilt nach der Heizzeit aller Räume – grobe Schätzung">Gas heute ≈ <b>${num(sh.m3)} m³</b> (≈ ${num(sh.m3 * sh.f, 0)} kWh · ${num(sh.pct, 0)} % des Hauses)</div>` : "";
+      })()}
       <div class="actions"><button class="btn" data-a="qroom" data-v="${esc(room.id)}">🎛 Bedienen</button>
         ${m ? `<button class="btn" data-a="clear" data-v="${esc(room.id)}">Zurück zum Plan</button>` : ""}
         ${this._admin ? `<button class="btn pri" data-a="v3edit" data-v="r:${esc(room.id)}">✎ Bearbeiten</button>` : ""}
@@ -2007,6 +2029,7 @@ const M = {
       case "edit": startEdit("r:" + v); return true;  // v1-Knopf „Zeiten bearbeiten“
       case "v3fold": { const set = new Set(this._pref("v3Fold", [])); if (set.has(v)) set.delete(v); else set.add(v); this._setPref("v3Fold", [...set]); this._render(); return true; }
       case "v3view": s3.vopen = !s3.vopen; this._render(); return true;
+      case "v3gas": this._setPref("v3GasOpen", !this._pref("v3GasOpen", false)); this._render(); return true;
       case "v3art": { const cur = new Set(this._pref("v3Art", [])); if (!v) cur.clear(); else if (cur.has(v)) cur.delete(v); else cur.add(v); this._setPref("v3Art", [...cur]); this._render(); return true; }
       case "v3st": this._setPref("v3St", v); this._render(); return true;
       case "v2impclose": st.imp = false; this._render(); return true;
