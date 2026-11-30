@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.12.1 – UI v3: „Heute“ zeigt den Eintrag in der Liste
+- **UI v3, „Heute“ rechts:** Antippen eines Eintrags zeigt den Ablauf bzw. Raum links in der Liste – ein Eintrag wird aufgeklappt, bei „Heizung · n Räume“ werden alle betroffenen Räume kurz markiert; zugeklappte Gruppen gehen dafür auf. Bisher stellte das Antippen den Vorschau-Regler auf diese Zeit (in UI v1 bleibt das so).
+- **Absicherungen** („… falls nötig“) stehen in UI v3 nicht mehr in „Heute“ und zählen nicht mit.
+- Fix UI v3: Wochenansicht eines aufgeklappten Ablaufs zeigt die Wochentage Mo–So (statt der Tagesart in jeder Zeile), heute hervorgehoben.
+- Zeitleiste liefert dafür je Heizungs-Eintrag die Räume (`rooms`) und je Schaltpunkt `guard`.
+
 ## 0.12.0 – UI v3 (eine Oberfläche) und „Gilt bis“
 - **UI v3** neu neben UI v1 und v2 (Umschalter oben): die Liste aus UI v1 (Räume und Abläufe in Zeilen, rechts „Heute“ als Zeitleiste mit Filtern, Tagesinfo und grauen Karten), mit Etiketten aus UI v2 (Funk, Batterie, pausiert, fremd gesteuert …).
   - **⚙ Ansicht ▾**: eingeklappt eine Zeile mit Zusammenfassung und Schnellfilter; aufgeklappt Gruppieren in **3 Ebenen** (keine · Räume/Abläufe · Etage · Art), Filter Art und Zustand (aktiv, von Hand, mit Meldung, ohne pausierte). Abläufe bekommen die Etage ihrer Geräte („mehrere Etagen“ / „ohne Etage“).

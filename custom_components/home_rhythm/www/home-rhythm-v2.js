@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.12.0";
+export const V2_VERSION = "0.12.1";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -192,6 +192,7 @@ const CSS3 = `
   .v3 .v3nm .tag{display:inline-flex;font-size:11.5px;font-weight:600;border-radius:6px;padding:0 6px;white-space:nowrap}
   .v3 .v3nm .tag.o{background:var(--v2orgbg);color:var(--v2org)} .v3 .v3nm .tag.r{background:var(--v2errbg);color:var(--v2err)} .v3 .v3nm .tag.g{background:var(--v2soft);color:var(--v2sub);border:1px solid var(--v2line)} .v3 .v3nm .tag.v{background:#e3eefc;color:#1976d2}
   .v3 .v3r.open{background:var(--v2soft)}
+  .v3 .v3r.v3hl{box-shadow:inset 4px 0 0 var(--primary-color);background:rgba(3,169,244,.10)}
   .v3 .v3bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 6px}
   .v3 .v3tog{border:1px solid var(--v2line);background:var(--card-background-color);color:var(--primary-text-color);border-radius:14px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer;min-height:32px}
   .v3 .v3sum{font-size:12.5px;color:var(--v2sub)} .v3 .sp{flex:1}
@@ -1967,7 +1968,8 @@ const M = {
       const next = r.next_at ? ` · bis ${r.next_at.slice(0, 10) !== at.date ? "morgen " : ""}${r.next_at.slice(11, 16)}, dann ${r.next_level_name || ""}${r.next_temp != null ? ` ${num(r.next_temp)} °C` : ""}` : "";
       const why = r.paused ? "pausiert – HomeRhythm steuert nicht" : atNow && lr.manual ? `✋ von Hand bis ${hm(lr.manual.until)}` : `${r.reason || ""}${next}`;
       const lvl = off ? "aus" : r.level;
-      const row = `<div class="ovr2 v3r ${r.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
+      const hl = s3.hl && s3.hl.has(x.k) ? "v3hl" : "";
+    const row = `<div class="ovr2 v3r ${hl} ${r.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
         <button class="ico icob" data-a="qroom" data-v="${esc(r.id)}" title="${esc(icoT)} – antippen: bedienen">${ico}</button>
         <span class="nm"><span class="v3nm">${esc(r.name)}${tag ? ` <span class="tag ${tag[0]}" title="${esc(tag[2] || "")}">${esc(tag[1])}</span>` : ""}</span></span>
         <span class="num">${atNow ? num((lr.climate || {}).current_temperature) + " °" : "–"}<small>Ist</small></span>
@@ -1983,7 +1985,8 @@ const M = {
     const stTxt = !plan ? "wartet" : !it.enabled ? "pausiert" : f && f.state ? (meta.state_names || {})[f.state] || f.state : "ruht";
     const sub = !plan ? (this._v2FWhy(it) || "") : !it.enabled ? "ausgeschaltet" : (f && f.why) || "";
     const nxt = plan ? (f && f.next ? `nächster: ${minHm(f.next.minute)} → ${f.next.text}` : "nächster: –") : (() => { const l = this._v2FLast(it); return l ? `zuletzt ${hm(l.at)} ${l.ok ? "✓" : "✗"}` : ""; })();
-    const row = `<div class="ovr2 fl v3r ${x.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
+    const hl = s3.hl && s3.hl.has(x.k) ? "v3hl" : "";
+    const row = `<div class="ovr2 fl v3r ${hl} ${x.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
       <button class="ico icob" data-a="qflow" data-v="${esc(it.id)}" title="antippen: Geräte von Hand schalten">${esc(it.icon || "⏱")}</button>
       <span class="nm"><span class="v3nm">${esc(it.name)}${tag && tag[0] !== "ok" ? ` <span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}</span><small>${plan ? `${n} ${unit}` : "Reaktion"}${esc(hold)}</small></span>
       <span class="fs2"><b>${esc(stTxt)}</b><small>${esc(sub)}</small></span>
@@ -2020,11 +2023,11 @@ const M = {
   /** Aufgeklappter Ablauf: Woche, letzte Einträge, Knöpfe. */
   _v3FlowExp(it) {
     const plan = it.type === "plan", SC = { on: "#f5a623", off: "#d5d9de", open: "#f0c36d", closed: "#2a3a7a", pos: "#7fa7d9" };
-    const lbl = it.day_labels || ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+    const lbl = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], today = (new Date(this._data.now).getDay() + 6) % 7;  // Woche ab Montag
     const week = plan && (it.week || []).length ? `<div class="v3wk">${it.week.map((strip, i) => {
       const stops = []; let a = 0;
       while (a < strip.length) { let b = a; while (b < strip.length && strip[b] === strip[a]) b++; stops.push(`${strip[a] ? SC[strip[a]] || "#bbb" : "#eceef1"} ${(a / strip.length * 100).toFixed(2)}% ${(b / strip.length * 100).toFixed(2)}%`); a = b; }
-      return `<span class="${i === 0 ? "td" : ""}">${esc(lbl[i] || "")}</span><span class="wb" style="background:linear-gradient(to right, ${stops.join(", ")})"></span>`;
+      return `<span class="${i === today ? "td" : ""}" title="${esc((it.day_labels || [])[i] || "")}">${esc(lbl[i])}</span><span class="wb" style="background:linear-gradient(to right, ${stops.join(", ")})"></span>`;
     }).join("")}</div><div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>` : it.wait ? `<div class="hint">${esc(it.wait)}</div>` : "";
     const log = (it.log || []).slice(0, 3).map((l) => `<div class="hint">${esc(new Date(l.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }))} · ${esc(l.text)}</div>`).join("");
     return `<div class="v3exp">${plan ? `<div class="hint" style="margin-bottom:6px">${esc(it.cond_text ? `gilt nur wenn ${it.cond_text}` : "")}</div>` : `<div class="hint">${esc((it.trigger_texts || []).join(" · "))}</div>`}${week}${log}
@@ -2105,6 +2108,18 @@ const M = {
       case "edit": startEdit("r:" + v); return true;  // v1-Knopf „Zeiten bearbeiten“
       case "v3fold": { const set = new Set(this._pref("v3Fold", [])); if (set.has(v)) set.delete(v); else set.add(v); this._setPref("v3Fold", [...set]); this._render(); return true; }
       case "v3view": s3.vopen = !s3.vopen; this._render(); return true;
+      case "v3tlgo": {  // 0.12.1: Eintrag in „Heute“ antippen → Raum/Ablauf in der Liste zeigen (ein Eintrag aufklappen, mehrere markieren)
+        const keys = (v || "").split(",").filter(Boolean);
+        if (!keys.length) return true;
+        s3.tab = "house"; s3.hl = new Set(keys); s3.hlAt = Date.now();
+        if (keys.length === 1 && !s3.open.has(keys[0])) { s3.open.add(keys[0]); if (keys[0].startsWith("r:")) this._loadPreview(keys[0].slice(2)); }
+        this._render();
+        const find = () => this.shadowRoot.querySelector(`.v3r[data-v="${keys[0].replace(/["\\]/g, "")}"]`);
+        if (!find()) { this._setPref("v3Fold", []); this._render(); }  // in einer zugeklappten Gruppe → Gruppen aufklappen
+        requestAnimationFrame(() => { const el = find(); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); });
+        setTimeout(() => { if (s3.hlAt && Date.now() - s3.hlAt >= 2900) { s3.hl = null; this._render(); } }, 3000);
+        return true;
+      }
       case "v3gas": s3.gas = true; this._v3GasSync(); return true;
       case "v3gasr": this._setPref("v3GasR", v); this._v3GasSync(); return true;
       case "v3gasx": if (e && e.target && e.target.closest(".v3dlg") && !e.target.closest("button[data-a=v3gasx]")) return true; s3.gas = false; this._v3GasSync(); return true;

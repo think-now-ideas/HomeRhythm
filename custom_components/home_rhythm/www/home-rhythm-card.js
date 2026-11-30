@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.12.0";
+  const VERSION = "0.12.1";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -2328,7 +2328,8 @@
       if (!tl) { this._loadTimeline(key); return head + `<div class="tile"><div class="hint" style="padding:14px">Lade …</div></div>`; }
       if (tl.error) return head + `<div class="tile"><div class="err" style="padding:14px">${esc(tl.error)}</div></div>`;
       const isToday = tl.today, cats = Object.keys(CATNAME).filter((c) => tl.events.some((e) => e.cat === c));
-      const f = this._tlFilter, list = tl.events.filter((e) => f === "all" || e.cat === f);
+      const v3 = this._uiVersion() === "v3";  // 0.12.1: UI v3 – Absicherungen („falls nötig“) nicht in der Liste, Antippen zeigt den Raum/Ablauf
+      const f = this._tlFilter, list = tl.events.filter((e) => (f === "all" || e.cat === f) && !(v3 && e.guard));
       const past = isToday ? list.filter((e) => e.minute <= tl.now && !e.running) : [];
       const shown = isToday && !this._tlPast ? list.filter((e) => e.minute > tl.now || e.running) : list;
       const info = [tl.holiday ? `Feiertag: ${tl.holiday}` : tl.workday ? "Arbeitstag" : "freier Tag", tl.christmas ? "Weihnachtszeit" : "",
@@ -2341,20 +2342,21 @@
       const rows = shown.map((e) => {
         const pre = (!nowShown && e.minute > tl.now ? nowLine() : "") + (!selShown && e.minute > sel ? selLine() : "");
         const done = isToday && e.minute <= tl.now && !e.running;
-        const target = `data-a="tlset" data-v="${e.minute}" title="Regler auf ${minHm(e.minute)} stellen"`;
+        const target = v3 ? `data-a="v3tlgo" data-v="${esc(e.flow ? "f:" + e.flow : (e.rooms || []).map((r) => "r:" + r).join(","))}" title="${e.flow || (e.rooms || []).length ? "antippen: in der Liste zeigen" : ""}"`
+          : `data-a="tlset" data-v="${e.minute}" title="Regler auf ${minHm(e.minute)} stellen"`;
         return `${pre}<div class="tev ${done ? "past" : ""}" ${target}>
           <span class="tt">${minHm(e.minute)}</span><span class="tdot" style="background:${CATCOL[e.cat] || "#999"}"></span>
           <div class="tc ${e.running ? "run" : ""}"><span class="ti">${esc(e.icon)}</span><div><b>${esc(e.title)}</b><small>${esc(e.text)}</small></div>
             ${e.skip && !done ? `<span class="chip skipc">wird übersprungen</span>` : ""}${e.kind === "bad" ? `<span class="bad">⚠</span>` : done ? `<span class="ok">✓</span>` : ""}</div></div>`;
       }).join("") + (nowShown ? "" : nowLine()) + (selShown || !shown.length ? "" : selLine());
       return head + `<div class="tile tline">
-        <div class="tfil">${[["all", `Alle ${tl.events.length}`], ...cats.map((c) => [c, `${CATNAME[c]} ${tl.events.filter((e) => e.cat === c).length}`])]
+        <div class="tfil">${[["all", `Alle ${tl.events.filter((e) => !(v3 && e.guard)).length}`], ...cats.map((c) => [c, `${CATNAME[c]} ${tl.events.filter((e) => e.cat === c && !(v3 && e.guard)).length}`])]
           .map(([k, n]) => `<button class="chip ${f === k ? "on" : ""}" data-a="tlfilter" data-v="${k}">${k !== "all" ? `<i class="cdot" style="background:${CATCOL[k]}"></i>` : ""}${esc(n)}</button>`).join("")}
           <span class="hint tinfo">${esc(info)}</span></div>
         ${past.length ? `<button class="linkbtn tpast" data-a="tlpast">${this._tlPast ? "▾ Erledigtes ausblenden" : `▸ ${past.length} heute schon erledigt`}</button>` : ""}
         ${rows || `<div class="hint" style="padding:12px 14px">${isToday ? "Heute ist nichts mehr geplant." : "An diesem Tag ist nichts geplant."}</div>`}
       </div>
-      <div class="hint" style="margin:8px 4px">Antippen stellt den Regler auf diese Zeit.${isToday ? "" : " Vorschau mit den Plänen, Feiertagen und Sonnenzeiten dieses Tages und den Hausmodi von heute bzw. „angenommen“. Reaktionen erscheinen erst, wenn sie ausgelöst werden."}</div>`;
+      <div class="hint" style="margin:8px 4px">${v3 ? "Antippen zeigt den Raum bzw. Ablauf in der Liste." : "Antippen stellt den Regler auf diese Zeit."}${isToday ? "" : " Vorschau mit den Plänen, Feiertagen und Sonnenzeiten dieses Tages und den Hausmodi von heute bzw. „angenommen“. Reaktionen erscheinen erst, wenn sie ausgelöst werden."}</div>`;
     }
 
     // ------------------------------------------------------------ Übersicht: Tag, Uhrzeit-Regler, „angenommen“ (0.9.11)

@@ -1459,7 +1459,7 @@ class FlowRunner:
                 act = F.ACTION_NAMES[p["action"]] + (f" {p['position']} %" if p["action"] == "position" else "") + (f" {p['brightness']} %" if p.get("brightness") else "")
                 extra = " (falls nötig)" if p.get("only_needed") else ""
                 events.append({"minute": m, "cat": f["kind"], "icon": f["icon"], "title": f["name"], "text": f"{act}{extra} · {n} Gerät{'e' if n != 1 else ''}", "flow": fid,
-                               "skip": fid in self.skip})
+                               "skip": fid in self.skip, "guard": bool(p.get("only_needed"))})  # 0.12.1: Absicherung kennzeichnen (UI v3 blendet sie aus)
         # Reaktionen: heute ausgelöst (aus dem Protokoll)
         if day == now.date():
             for fid, f in self.flows.items():
@@ -1488,7 +1488,7 @@ class FlowRunner:
             return [{"minute": 0, "cat": "heat", "icon": "🧳", "title": "Heizung", "text": f"alle Räume Urlaubstemperatur {modes.away_temp:g} °C"}]
         m_day = self._day_modes(day, ctx, assume)
         today = dt_util.now().date()
-        by_min: dict[int, list[tuple[str, str]]] = {}
+        by_min: dict[int, list[tuple[str, str, str]]] = {}
         for rid, room in self.ctrl.rooms.items():
             if not room.get("enabled", True) or not (room.get("climate_entities") or room.get("ac_entities")):
                 continue
@@ -1500,16 +1500,16 @@ class FlowRunner:
                 sig = (r.level, r.temperature, r.hvac_mode)
                 if sig != prev and step > 0:
                     txt = "aus" if r.hvac_mode == "off" else f"{E.LEVEL_NAMES.get(r.level, r.level)} {r.temperature:g} °C"
-                    by_min.setdefault(step * 5, []).append((room["name"], txt))
+                    by_min.setdefault(step * 5, []).append((room["name"], txt, rid))
                 prev = sig
         out = []
         for m, lst in sorted(by_min.items()):
             groups: dict[str, list[str]] = {}
-            for room_name, txt in lst:
+            for room_name, txt, _rid in lst:
                 groups.setdefault(txt, []).append(room_name)
             n = len(lst)
             title = lst[0][0] if n == 1 else f"Heizung · {n} Räume"
             text = " · ".join(f"{'' if n == 1 else ', '.join(rs) + ' '}→ {txt}" for txt, rs in groups.items())
-            out.append({"minute": m, "cat": "heat", "icon": "🔥", "title": title, "text": text})
+            out.append({"minute": m, "cat": "heat", "icon": "🔥", "title": title, "text": text, "rooms": [x[2] for x in lst]})  # 0.12.1: für „antippen = Raum zeigen“
         return out
 

@@ -136,3 +136,25 @@ async def test_v3_gas_button_dialog(state, server):
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)
+
+
+async def test_v3_today_click_shows_item_and_hides_guard(state, server):
+    """0.12.1: „Heute“ in UI v3 – Antippen zeigt den Ablauf/Raum links (aufgeklappt, markiert); Absicherungen stehen nicht in der Liste."""
+    snap = _with_flows(state[0])
+    mock = MOCK2.replace('{ minute: 1000, cat: "cover", icon: "⏰", title: "Rollläden", text: "schließen · 2 Geräte", flow: "f1" },',
+                         '{ minute: 1000, cat: "cover", icon: "⏰", title: "Rollläden", text: "schließen · 2 Geräte", flow: "f1" },'
+                         ' { minute: 1380, cat: "cover", icon: "⏰", title: "Rollläden", text: "schließen (falls nötig) · 2 Geräte", flow: "f1", guard: true },')
+    assert mock != MOCK2
+    pg = await _open(server)
+    try:
+        await pg.evaluate("(p) => localStorage.setItem('home_rhythm_prefs', JSON.stringify(p))", {"ui": "v3"})
+        await pg.evaluate(mock, snap)
+        await _until(pg, "Ansicht")
+        t = await pg.evaluate(f"{ROOT}.querySelector('#ovright').innerText")
+        assert "falls nötig" not in t and "zeigt den Raum" in t
+        await pg.evaluate("q('#ovright [data-a=v3tlgo][data-v=\"f:f1\"]').click()")
+        await asyncio.sleep(0.3)
+        assert await pg.evaluate("q('.v3r[data-v=\"f:f1\"]').classList.contains('v3hl') && q('.v3r[data-v=\"f:f1\"]').classList.contains('open')")
+        assert not pg.errors, pg.errors
+    finally:
+        await _close(pg)
