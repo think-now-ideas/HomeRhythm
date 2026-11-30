@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.12.3 – Schaltungen in einer Zeile
+- Einfacher Modus: **Einschalten und Ausschalten einer Schaltung stehen nebeneinander** (wie im Entwurf „Mehrfach schalten“ 2); bei schmaler Ansicht (Handy) automatisch untereinander. Gilt auch, wenn das Ausschalten je Tagesart unterschiedlich ist.
+
 ## 0.12.2 – Abläufe: mehrere Schaltungen am Tag im einfachen Modus
 - **Einfacher Modus, „+ weitere Schaltung (an … aus …)“** je Tagesart: beliebig viele Paare Einschalten + Ausschalten (bei Rollläden „auf … zu …“), z. B. Mo–Fr 07:00 an – 09:00 aus und Sonnenuntergang − 1 Std., frühestens 16:00, an – 23:00 aus. × entfernt eine Schaltung. „wie Mo–Fr“ übernimmt alle Schaltungen. Sobald es mehrere Schaltungen gibt, hat jede Tagesart ihr eigenes Ausschalten.
 - Hinweis im Editor, wenn sich Schaltungen heute überschneiden (z. B. im Winter); die Vorschau zeigt, was gilt.

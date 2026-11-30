@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.12.2";
+  const VERSION = "0.12.3";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -646,6 +646,10 @@
     .limerr { color:var(--error-color,#c62828); font-size:12.5px; padding-left:10px; }
     .spair { border-top:1px dashed var(--divider-color); padding-top:6px; display:grid; gap:6px; }
     .spair:first-of-type { border-top:0; padding-top:0; }
+    .srow { container-type:inline-size; }
+    .spcols { display:grid; grid-template-columns:minmax(0, 1fr); gap:6px 14px; align-items:start; }
+    .spcol { display:grid; gap:6px; min-width:0; }
+    @container (min-width: 600px) { .spcols { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } .spcols .srl > .lb { min-width:0; } }
     .spair .sph { display:flex; align-items:center; justify-content:space-between; color:var(--secondary-text-color); }
     .btn.addpair { justify-self:start; border-style:dashed; }
     .syear { padding-left:10px; display:grid; gap:3px; }
@@ -3485,9 +3489,11 @@
         const sel = opts.length > 1 ? `<select class="inp" data-a="fsl" data-v="${k}" aria-label="${esc(rowNames[k])}">${opts.map((o) => `<option value="${o}" ${o === r.like ? "selected" : ""}>${esc(likeNames[o] || o)}</option>`).join("")}</select>` : "";
         const sent = k === "vacwe" ? `<div class="sent">Im Urlaub zu Hause: Mo–Fr ${esc(likeTxt("vacwd"))}, Sa/So ${esc(likeTxt("vacwe"))}.</div>` : "";
         const more = r.more || [], multi = more.length > 0;
-        const pair = (n, o, c, del) => `<div class="spair"><div class="sph"><small>${n}. Schaltung</small>${del}</div>${o}${c}</div>`;
-        const first = this._specHtml(`rows.${k}.open`, r.open, "open", f.kind) + (s.close_per_row ? this._specHtml(`rows.${k}.close`, r.close, "close", f.kind) : "");
-        const own = r.like === "own" ? (multi ? pair(1, first, "", "") : first)
+        // 0.12.3: Ein- und Ausschalten nebeneinander (Entwurf „Mehrfach schalten“ 2); schmal automatisch untereinander
+        const cols = (o, c) => c ? `<div class="spcols"><div class="spcol">${o}</div><div class="spcol">${c}</div></div>` : o;
+        const pair = (n, o, c, del) => `<div class="spair"><div class="sph"><small>${n}. Schaltung</small>${del}</div>${cols(o, c)}</div>`;
+        const fo = this._specHtml(`rows.${k}.open`, r.open, "open", f.kind), fc = s.close_per_row ? this._specHtml(`rows.${k}.close`, r.close, "close", f.kind) : "";
+        const own = r.like === "own" ? (multi ? pair(1, fo, fc, "") : cols(fo, fc))
           + more.map((w, i) => pair(i + 2, this._specHtml(`rows.${k}.more.${i}.open`, w.open, "open", f.kind), this._specHtml(`rows.${k}.more.${i}.close`, w.close, "close", f.kind),
             `<button class="x" data-a="fsmdel" data-v="${k}" data-i="${i}" aria-label="Schaltung ${i + 2} entfernen">×</button>`)).join("")
           + this._overlapHtml(s, k)
