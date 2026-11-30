@@ -83,6 +83,10 @@ class FlowRunner:
         # Gilt bis zum nächsten Schaltpunkt; „auto“ = nach X Minuten von selbst wieder aus.
         self.hand: dict[str, dict[str, Any]] = {}
         self._hand_unsubs: dict[str, CALLBACK_TYPE] = {}
+        # 0.12.0 „Gilt bis“: Zeitplan von Hand angehalten bis zu diesem Zeitpunkt (ISO); Schaltpunkte davor werden ausgelassen,
+        # danach stellt HomeRhythm den Plan-Zustand wieder her
+        self.hold: dict[str, str] = {}
+        self._hold_unsubs: dict[str, CALLBACK_TYPE] = {}
 
     # ------------------------------------------------------------------ Laden / Speichern
     def load(self, stored: dict[str, Any] | None) -> None:
@@ -101,13 +105,17 @@ class FlowRunner:
             if fid in self.flows:
                 self.logs[fid] = deque(entries[-LOG_SIZE:], maxlen=LOG_SIZE)
         self.skip = {f for f in stored.get("skip") or [] if f in self.flows}
+        for fid, iso in (stored.get("hold") or {}).items():
+            if fid in self.flows and isinstance(iso, str) and dt_util.parse_datetime(iso) is not None:
+                self.hold[fid] = iso
         for fid, h in (stored.get("hand") or {}).items():
             if fid in self.flows and isinstance(h, dict) and isinstance(h.get("at"), str):
                 self.hand[fid] = {k: h.get(k) for k in ("at", "action", "until", "auto", "src")}
 
     def storage_data(self) -> dict[str, Any]:
         return {"flows": {"items": {**self.broken, **self.flows}, "logs": {k: list(v) for k, v in self.logs.items() if k in self.flows}, "skip": sorted(self.skip),
-                          "hand": {k: v for k, v in self.hand.items() if k in self.flows}}}
+                          "hand": {k: v for k, v in self.hand.items() if k in self.flows},
+                          "hold": {k: v for k, v in self.hold.items() if k in self.flows}}}
 
     def _cycle(self, fid: str, refs: set[str]) -> bool:
         """Würde fid über „Zeitplan ist …“ (auch über Umwege) wieder auf sich selbst verweisen?"""
@@ -158,6 +166,7 @@ class FlowRunner:
             until = dt_util.parse_datetime(h.get("until") or "") if h.get("auto") else None
             if until is not None:
                 self._hand_timer(fid, max(1.0, (until - now).total_seconds()))
+        self._rearm_holds()
 
     async def async_stop(self) -> None:
         self.stopped = True
@@ -171,6 +180,9 @@ class FlowRunner:
         if self._trigger_unsub:
             self._trigger_unsub()
             self._trigger_unsub = None
+        for unsub in self._hold_unsubs.values():
+            unsub()
+        self._hold_unsubs.clear()
         for unsub in self._hand_unsubs.values():
             unsub()
         self._hand_unsubs.clear()
@@ -357,7 +369,12 @@ class FlowRunner:
                 due = [(i, p) for minute, i, p in F.day_events(fid, flow, day, sun, ctx, prev_ctx, check_plan=True) if minute == m]
                 if not due:
                     continue
+                held = self._held_until(fid)
                 for idx, point in due:
+                    if held is not None and when < held:
+                        self._log(fid, "info", f"{F.hm(m)} ausgelassen – von Hand bis {held.strftime('%H:%M')}")
+                        changed = True
+                        continue
                     if fid in self.skip:
                         self.skip.discard(fid)
                         self._log(fid, "info", f"{F.hm(m)} übersprungen ({F.ACTION_NAMES[point['action']]})")
@@ -639,6 +656,88 @@ class FlowRunner:
             self.ctrl.schedule_save()
             self._notify()
 
+    # ------------------------------------------------------------------ 0.12.0 „Gilt bis“ für Zeitpläne
+    def _rearm_holds(self) -> None:
+        """„Gilt bis“ über einen Neustart retten (schon abgelaufen → nach 5 s zurück zum Plan)."""
+        now = dt_util.now()
+        for fid, iso in list(self.hold.items()):
+            until = dt_util.parse_datetime(iso)
+            self._hold_timer(fid, max(5.0, (until - now).total_seconds()) if until else 5.0)
+
+    def _held_until(self, fid: str) -> datetime | None:
+        iso = self.hold.get(fid)
+        return dt_util.parse_datetime(iso) if iso else None
+
+    def _hold_clear(self, fid: str) -> None:
+        self.hold.pop(fid, None)
+        if unsub := self._hold_unsubs.pop(fid, None):
+            unsub()
+
+    def _hold_timer(self, fid: str, seconds: float) -> None:
+        if unsub := self._hold_unsubs.pop(fid, None):
+            unsub()
+
+        @callback
+        def _fire(_now: datetime) -> None:
+            self._hold_unsubs.pop(fid, None)
+            self.hass.async_create_background_task(self._hold_end(fid), f"home_rhythm_hold_end_{fid}")
+
+        self._hold_unsubs[fid] = async_call_later(self.hass, seconds, _fire)
+
+    async def _hold_end(self, fid: str) -> None:
+        """Ende von „Gilt bis“: Halten aufheben und den Plan-Zustand wieder herstellen (letzter fälliger Schaltpunkt)."""
+        if self.stopped or fid not in self.hold:
+            return
+        until = self.hold.pop(fid)
+        flow = self.flows.get(fid)
+        self._hand_clear(fid)
+        try:
+            if flow and flow["type"] == "plan" and flow["enabled"] and not flow["native"]:
+                self._log(fid, "info", f"von Hand bis {(dt_util.parse_datetime(until) or dt_util.now()).strftime('%H:%M')} vorbei – zurück zum Plan")
+                await self.async_apply_now(fid)
+        except ValueError as err:  # z. B. noch kein Schaltpunkt – dann bleibt alles, wie es ist
+            self._log(fid, "info", f"von Hand vorbei – {err}")
+        finally:
+            self.ctrl.schedule_save()
+            self._notify()
+
+    async def async_hold(self, fid: str, until: str | None = None, minutes: int | None = None) -> str | None:
+        """Wie lange gilt „von Hand“ bei einem Zeitplan?
+
+        until="next" (Standard): bis zum nächsten Schaltpunkt · "next2": bis zum übernächsten (nächster wird ausgelassen) ·
+        ISO-Zeitpunkt oder minutes: Schaltpunkte bis dahin auslassen, danach zurück zum Plan. Gibt den Halte-Zeitpunkt (ISO) zurück.
+        """
+        flow = self._get(fid)
+        if flow["type"] != "plan":
+            raise ValueError("Nur für Zeitpläne")
+        now = dt_util.now()
+        self._hold_clear(fid)
+        self.skip.discard(fid)
+        target: datetime | None = None
+        if minutes is not None:
+            target = now + timedelta(minutes=int(minutes))
+        elif until in (None, "", "next"):
+            pass
+        elif until == "next2":
+            self.skip.add(fid)
+        else:
+            target = dt_util.parse_datetime(until or "")
+            if target is None:
+                raise ValueError("Ungültige Zeitangabe")
+            if target.tzinfo is None:
+                target = target.replace(tzinfo=now.tzinfo)
+            if target <= now or target > now + timedelta(days=7):
+                raise ValueError("Zeitpunkt muss in den nächsten 7 Tagen liegen")
+        if target is not None:
+            self.hold[fid] = target.isoformat()
+            self._hold_timer(fid, max(1.0, (target - now).total_seconds()))
+            if fid in self.hand:  # Anzeige „von Hand … bis“
+                self.hand[fid]["until"] = target.isoformat()
+            self._log(fid, "info", f"von Hand bis {target.strftime('%d.%m. %H:%M') if target.date() != now.date() else target.strftime('%H:%M')} – Schaltpunkte bis dahin ausgelassen")
+        await self.ctrl.async_save()
+        self.ctrl.notify_update()
+        return self.hold.get(fid)
+
     async def async_toggle_skip(self, fid: str) -> bool:
         self._get(fid)
         if fid in self.skip:
@@ -677,6 +776,7 @@ class FlowRunner:
         self.logs.pop(fid, None)
         self.skip.discard(fid)
         self._hand_clear(fid)
+        self._hold_clear(fid)
         self._cancel(fid)
         await self._after_change()
 
@@ -966,8 +1066,11 @@ class FlowRunner:
                 nxt = self.next_event(fid, f, now)
                 item["state"] = F.ACTION_STATE[last[1]["action"]] if last else None
                 item["next"] = {"at": nxt[0].isoformat(), "text": F.ACTION_NAMES[nxt[1]["action"]]} if nxt and not wait else None
+                nxt2 = self.next_event(fid, f, nxt[0]) if nxt and not wait else None  # 0.12.0: für „Gilt bis übernächster“
+                item["next2"] = {"at": nxt2[0].isoformat(), "text": F.ACTION_NAMES[nxt2[1]["action"]]} if nxt2 else None
                 item["skip"] = fid in self.skip
                 item["hand"] = self.hand.get(fid)
+                item["hold"] = self.hold.get(fid)
                 item["week"] = [] if wait else [F.day_strip(fid, f, week, i) for i in range(7)]
                 item["week_marks"] = [] if wait else self._week_marks(fid, f, week)
                 item["week_ticks"] = [[x["m"] for x in day] for day in item["week_marks"]]

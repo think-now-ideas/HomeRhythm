@@ -544,7 +544,9 @@
     .qtemp { display:flex; align-items:center; justify-content:center; gap:22px; }
     .qtemp b { font-size:44px; font-weight:500; min-width:150px; text-align:center; font-variant-numeric:tabular-nums; } .qtemp b.back { color:var(--secondary-text-color); }
     .qpm { width:56px; height:56px; border-radius:28px; border:1px solid var(--divider-color); background:none; font-size:26px; cursor:pointer; color:inherit; }
-    .qsegs { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; } .qlab { font-size:11.5px; letter-spacing:.05em; color:var(--secondary-text-color); }
+    .qsegs { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+    .qfree { display:inline-flex; gap:4px; align-items:center; } .qfree input { font:inherit; font-size:13px; border:1px solid var(--divider-color); border-radius:8px; padding:1px 4px; background:var(--card-background-color); color:var(--primary-text-color); }
+    .qfree input[type=number] { width:54px; } .qfree input[type=time] { width:92px; } .qhint { text-align:center; } .qlab { font-size:11.5px; letter-spacing:.05em; color:var(--secondary-text-color); }
     .qft { display:flex; gap:8px; align-items:center; padding:10px 14px; border-top:1px solid var(--divider-color); flex-wrap:wrap; }
     .qbigs { display:flex; gap:8px; } .qbig { flex:1; min-height:46px; border-radius:12px; border:1px solid var(--primary-color); background:none; color:var(--primary-color); font:inherit; font-size:15px; cursor:pointer; }
     .qbig.on { background:var(--primary-color); color:var(--text-primary-color,#fff); }
@@ -2518,7 +2520,8 @@
 
     _qOpenFlow(id) {
       const it = ((this._data.flows && this._data.flows.items) || []).find((x) => x.id === id); if (!it) return;
-      this._q = { type: "flow", id, all: null, devs: {}, skip: !!it.skip, dirty: false, err: null };
+      const hd = it.hold ? new Date(it.hold) : null;
+      this._q = { type: "flow", id, all: null, devs: {}, skip: !!it.skip, until: hd ? "at" : it.skip ? "next2" : "next", at: hd ? `${String(hd.getHours()).padStart(2, "0")}:${String(hd.getMinutes()).padStart(2, "0")}` : "", hrs: 3, until0: hd ? "at" : it.skip ? "next2" : "next", dirty: false, err: null };
       this._renderQ();
     }
 
@@ -2553,13 +2556,34 @@
           <div class="qtemp"><button class="qpm" data-a="qt" data-v="-0.5" aria-label="kälter">−</button><b class="${q.back ? "back" : ""}">${shown}</b><button class="qpm" data-a="qt" data-v="0.5" aria-label="wärmer">+</button></div>
           <div class="qsegs">${levels.map((k) => `<button class="seg ${!q.back && !q.off && q.level === k ? "on" : ""}" data-a="qlvl" data-v="${k}">${esc(lvName(k))} ${fmtNum(room.levels[k])}°</button>`).join("")}
             <button class="seg ${!q.back && q.off ? "on" : ""}" data-a="qlvl" data-v="off">aus</button></div>
-          ${q.back ? `<div class="hint">„Übernehmen“ beendet die Hand-Änderung – der Raum folgt wieder dem Plan.</div>` : `<div class="qlab">GILT BIS</div>
-          <div class="qsegs">${untilOpts.map(([k, n]) => `<button class="seg ${q.until === k ? "on" : ""}" data-a="quntil" data-v="${k}">${esc(n)}</button>`).join("")}</div>`}
+          ${q.back ? `<div class="hint">„Übernehmen“ beendet die Hand-Änderung – der Raum folgt wieder dem Plan.</div>` : this._qUntilHtml(q, untilOpts, "danach wieder nach Plan")}
           <div class="hint">Plan jetzt: ${esc(plan)}. ${room.temp_source === "sensors" || (room.room_temp && room.room_temp.value != null) ? "Du stellst die Raumtemperatur ein – HomeRhythm rechnet sie für das Thermostat um." : ""}</div>
           ${q.err ? `<div class="err">${esc(q.err)}</div>` : ""}
         </div>
         <div class="qft"><button class="btn" data-a="qback" ${room.manual || q.dirty ? "" : "disabled"}>Zurück zum Plan</button>${this._knopf && !this._config.navigation_path ? "" : `<button class="linkbtn" data-a="qgo">Raum öffnen ›</button>`}<span class="sp"></span>
           <button class="btn" data-a="qcancel">Abbrechen</button><button class="btn pri" data-a="qapply" ${q.dirty ? "" : "disabled"}>Übernehmen</button></div>`;
+    }
+
+    /** 0.12.0 „Gilt bis“: feste Knöpfe + freie Stunden + Uhrzeit (Raum und Zeitplan). */
+    _qUntilTarget(q) {
+      const now = new Date();
+      if (q.until === "hrs") { const h = Math.min(24, Math.max(0.25, Number(q.hrs) || 0)); return new Date(now.getTime() + Math.round(h * 60) * 60000); }
+      if (q.until === "at" && /^\d{1,2}:\d{2}$/.test(q.at || "")) {
+        const [h, m] = q.at.split(":").map(Number), x = new Date(now); x.setHours(h, m, 0, 0);
+        if (x <= now) x.setDate(x.getDate() + 1);  // Uhrzeit schon vorbei → morgen
+        return x;
+      }
+      return null;
+    }
+    _qUntilHtml(q, opts, rest) {
+      const tg = this._qUntilTarget(q), hm2 = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      const day = (d) => d.toDateString() === new Date().toDateString() ? "" : "morgen ";
+      const hint = tg ? `gilt bis ${day(tg)}${hm2(tg)}, dann zurück zum Plan` : rest;
+      return `<div class="qlab">GILT BIS</div>
+          <div class="qsegs">${opts.map(([k, n]) => `<button class="seg ${q.until === k ? "on" : ""}" data-a="quntil" data-v="${k}">${esc(n)}</button>`).join("")}
+            <span class="seg qfree ${q.until === "hrs" ? "on" : ""}" data-a="quntil" data-v="hrs"><input type="number" min="0.5" max="24" step="0.5" value="${esc(q.hrs || 3)}" data-a="quhrs" aria-label="Stunden"> Std.</span>
+            <span class="seg qfree ${q.until === "at" ? "on" : ""}" data-a="quntil" data-v="at">bis <input type="time" value="${esc(q.at || "")}" data-a="quat" aria-label="bis Uhrzeit"></span></div>
+          <div class="hint qhint">${esc(hint)}</div>`;
     }
 
     _qFlowHtml(q) {
@@ -2584,8 +2608,9 @@
           ${it.enabled ? "" : `<div class="hint qnote">Der Zeitplan ist ausgeschaltet – von Hand schalten geht trotzdem.</div>`}
           ${it.type === "plan" ? `<div class="qbigs">${allBtns}</div>` : ""}
           <div class="qdevs">${rows}</div>
-          ${it.type === "plan" ? `<label class="inl"><input type="checkbox" data-a="qskip" ${q.skip ? "checked" : ""}> nächsten Schaltpunkt überspringen (${esc(nxt)})</label>
-          <div class="hint">Von Hand geschaltet gilt bis zum nächsten Schaltpunkt (${esc(nxt)}). Der Zeitplan selbst bleibt unverändert.</div>` : `<div class="hint">Schaltet nur die Geräte – die Reaktion selbst wird nicht ausgelöst.</div>`}
+          ${it.type === "plan" ? this._qUntilHtml(q, [["next", `nächster Schaltpunkt${it.next ? ` (${fmtTime(it.next.at)})` : ""}`], ["next2", `übernächster${it.next2 ? ` (${fmtTime(it.next2.at)})` : ""}`], ["m60", "1 Std."], ["m120", "2 Std."]],
+            q.until === "next2" ? `der nächste Schaltpunkt wird ausgelassen${it.next2 ? `, ab ${fmtTime(it.next2.at)} wieder nach Plan` : ""}` : `danach schaltet der Zeitplan wieder selbst (${nxt})`) +
+            `<div class="hint">Der Zeitplan selbst bleibt unverändert.${it.hold ? ` Gerade von Hand bis ${esc(fmtTime(it.hold))}.` : ""}</div>` : `<div class="hint">Schaltet nur die Geräte – die Reaktion selbst wird nicht ausgelöst.</div>`}
           ${q.err ? `<div class="err">${esc(q.err)}</div>` : ""}
         </div>
         <div class="qft">${it.type === "plan" ? `<button class="btn" data-a="qplan">Jetzt wie geplant setzen</button>` : ""}<button class="linkbtn" data-a="qgo">Ablauf öffnen ›</button><span class="sp"></span>
@@ -2607,6 +2632,12 @@
             else if (q.until === "m120") msg.minutes = 120;
             else if (q.until === "eod") msg.until = at(now, "23:59").toISOString();
             else if (q.until === "morning") msg.until = at(new Date(now.getTime() + 864e5), "06:00").toISOString();
+            else if (q.until === "hrs" || q.until === "at") {  // 0.12.0: freie Stunden / bis Uhrzeit
+              const tg = this._qUntilTarget(q);
+              if (!tg) throw new Error("Bitte eine Uhrzeit eingeben");
+              if (q.until === "hrs") msg.minutes = Math.max(1, Math.min(1440, Math.round((tg - now) / 60000)));
+              else msg.until = tg.toISOString();
+            }
             await this._ws({ type: "home_rhythm/room/manual", room_id: q.id, ...msg });
           }
         } else {
@@ -2621,7 +2652,14 @@
             if (dom === "cover") await this._hass.callService("cover", v === "open" ? "open_cover" : "close_cover", { entity_id: e });
             else await this._hass.callService("homeassistant", v === "on" ? "turn_on" : "turn_off", { entity_id: e });
           }
-          if (it && it.type === "plan" && !!it.skip !== q.skip) await this._ws({ type: "home_rhythm/flow/skip", flow_id: q.id });
+          if (it && it.type === "plan" && (q.until !== q.until0 || q.until === "hrs" || q.until === "at" || q.until.startsWith("m"))) {
+            // 0.12.0 „Gilt bis“ – ersetzt das Häkchen „nächsten Schaltpunkt überspringen“
+            const hold = { type: "home_rhythm/flow/hold", flow_id: q.id };
+            if (q.until === "m60") hold.minutes = 60; else if (q.until === "m120") hold.minutes = 120;
+            else if (q.until === "hrs" || q.until === "at") { const tg = this._qUntilTarget(q); if (!tg) throw new Error("Bitte eine Uhrzeit eingeben"); hold.until = tg.toISOString(); }
+            else hold.until = q.until;
+            await this._ws(hold);
+          }
         }
         this._q = null; this._renderQ(); this._dayCache = {}; await this._fetch();
       } catch (e) { q.err = errMsg(e); this._renderQ(); }
@@ -3889,6 +3927,10 @@
       if (a === "ovopt") { this._setPref(t.dataset.k, t.checked); this._render(); return true; }
       if (a === "ovinactive") { this._setPref("ovInactive", t.checked); this._render(); return true; }
       if (a === "qskip" && this._q) { this._q.skip = t.checked; this._q.dirty = true; this._renderQ(); return true; }
+      if ((a === "quhrs" || a === "quat") && this._q) {  // 0.12.0 „Gilt bis“ frei
+        const q = this._q; if (a === "quhrs") { q.hrs = t.value; q.until = "hrs"; } else { q.at = t.value; q.until = "at"; }
+        q.dirty = true; this._renderQ(); return true;
+      }
       if (a === "devpref") { this._setPref(t.dataset.k, t.checked); this._render(); return true; }
       if (a === "fenabled") {
         // 0.11.2: Abläufe aus „Aus Automationen übernehmen“ – der Schalter darf HA und HomeRhythm nicht auseinanderbringen

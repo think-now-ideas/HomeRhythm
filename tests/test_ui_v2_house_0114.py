@@ -25,9 +25,9 @@ def _with_flows(snap):
     wk = [["closed"] * 28 + ["open"] * 68 for _ in range(7)]
     s["flows"]["items"] = [
         {"id": "f1", "name": "Rollläden Süd", "icon": "🪟", "type": "plan", "kind": "cover", "enabled": True, "state": "open",
-         "next": {"at": "2026-11-29T17:00:00+01:00", "text": "schließen"}, "log": [], "week": wk, "week_marks": [[] for _ in range(7)], "resolved": [{}, {}]},
+         "next": {"at": "2026-11-29T17:00:00+01:00", "text": "schließen"}, "log": [], "week": wk, "week_marks": [[] for _ in range(7)], "resolved": [{"entity_id": "cover.rollladen_sued_1", "name": "Rollladen Süd 1"}, {"entity_id": "cover.rollladen_sued_2", "name": "Rollladen Süd 2"}]},
         {"id": "f2", "name": "Abendlicht Flur", "icon": "💡", "type": "plan", "kind": "switch", "enabled": True, "state": "off",
-         "next": {"at": "2026-11-29T18:00:00+01:00", "text": "einschalten"}, "log": [], "week": wk, "week_marks": [[] for _ in range(7)], "resolved": [{}]},
+         "next": {"at": "2026-11-29T18:00:00+01:00", "text": "einschalten"}, "log": [], "week": wk, "week_marks": [[] for _ in range(7)], "resolved": [{"entity_id": "light.flur", "name": "Flur"}]},
         {"id": "f3", "name": "Bewegung Hof", "icon": "🚶", "type": "react", "enabled": True, "trigger_texts": ["Bewegung erkannt"], "log": [], "steps": [{}]},
     ]
     return s

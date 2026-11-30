@@ -29,7 +29,7 @@ def _controller(hass: HomeAssistant, connection, msg) -> Any:
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     for handler in (ws_state, ws_room_save, ws_room_delete, ws_manual_clear, ws_preview, ws_hint_dismiss, ws_room_kind, ws_hint_reset, ws_today_set, ws_event_set, ws_season_auto_set, ws_levels_save,
-                    ws_flow_save, ws_flow_delete, ws_flow_order, ws_flow_enabled, ws_flow_apply, ws_flow_skip, ws_flow_test,
+                    ws_flow_save, ws_flow_delete, ws_flow_order, ws_flow_enabled, ws_flow_apply, ws_flow_skip, ws_flow_hold, ws_flow_test,
                     ws_flow_stop, ws_flow_switch, ws_flow_preview, ws_flow_sim, ws_timeline, ws_at, ws_day_states, ws_export, ws_import, ws_requirement_set, ws_flow_expand, ws_flow_simplify, ws_start_tab_set, ws_observe_export, ws_control_learn, ws_room_manual,
                     ws_rooms, ws_subscribe, ws_radio_reset, ws_energy_save, ws_hai_scan, ws_hai_act, ws_hai_choose, ws_hai_automation):
         websocket_api.async_register_command(hass, handler)
@@ -250,6 +250,18 @@ async def ws_flow_skip(hass: HomeAssistant, connection, msg) -> None:
     if r := _runner(hass, connection, msg):
         async def go():
             return {"skip": await r.async_toggle_skip(msg["flow_id"])}
+        await _run(connection, msg, go())
+
+
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/flow/hold", vol.Required("flow_id"): str,
+                                  vol.Optional("until"): vol.Any(None, vol.All(str, vol.Length(max=40))),
+                                  vol.Optional("minutes"): vol.Any(None, vol.All(int, vol.Range(min=1, max=1440)))})
+@websocket_api.async_response
+async def ws_flow_hold(hass: HomeAssistant, connection, msg) -> None:
+    """0.12.0 „Gilt bis“: wie lange „von Hand“ bei einem Zeitplan gilt (Bedienen wie flow/switch, ohne Admin)."""
+    if r := _runner(hass, connection, msg):
+        async def go():
+            return {"hold": await r.async_hold(msg["flow_id"], msg.get("until"), msg.get("minutes"))}
         await _run(connection, msg, go())
 
 
