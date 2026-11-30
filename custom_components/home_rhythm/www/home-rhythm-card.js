@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.12.3";
+  const VERSION = "0.12.4";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -644,6 +644,7 @@
     /* 0.9.15: Grenzen „frühestens / spätestens“ an Sonnenzeiten (Entwurf „Grenzen“, Variante B) */
     .srl.slim .lb2 { color:var(--secondary-text-color); font-size:12.5px; }
     .limerr { color:var(--error-color,#c62828); font-size:12.5px; padding-left:10px; }
+    .limc { gap:8px; } .limc .limtxt { font-size:12.5px; } .limlk { font-size:12.5px; padding:2px 4px; min-height:28px; }
     .spair { border-top:1px dashed var(--divider-color); padding-top:6px; display:grid; gap:6px; }
     .spair:first-of-type { border-top:0; padding-top:0; }
     .srow { container-type:inline-size; }
@@ -2466,7 +2467,7 @@
       const root = this.shadowRoot, sel = this._selMin();
       const tm = root.getElementById("ovtm"); if (tm) tm.textContent = minHm(sel);
       const left = root.getElementById("ovleft"); if (left) left.innerHTML = this._uiVersion() === "v3" && this._v3List ? this._v3List() : this._ovStateHtml();
-      const right = root.getElementById("ovright"); if (right) right.innerHTML = this._timelineHtml();
+      const right = root.getElementById("ovright"); if (right) right.innerHTML = this._uiVersion() === "v3" && this._v3Right ? this._v3Right() : this._timelineHtml();  // 0.12.4: v3 mit Zuklapp-Knopf
       const rel = root.getElementById("ovrel"); if (rel) { const r = this._relText(); rel.textContent = r.text; rel.className = `chip ${r.now ? "okc" : "simc"}`; }
       const card = root.querySelector(".ovtime"); if (card) card.classList.toggle("sim", !this._atNow());
     }
@@ -3335,8 +3336,15 @@
     _limHtml(path, spec) {
       const e = spec.earliest || "", l = spec.latest || "";
       const fld = (f, n) => `<span class="unit">${n}</span><input class="inp tm" data-a="fsp" data-p="${esc(path)}" data-f="${f}" value="${esc(spec[f] || "")}" maxlength="5" placeholder="–" aria-label="${n}">`;
-      // 0.12.2: Felder immer sichtbar (leer = keine Grenze) statt Knopf „+ Grenzen“
-      let h = `<div class="srl slim"><span class="lb lb2">nicht vor / nach</span>${fld("earliest", "frühestens")}${fld("latest", "spätestens")}</div>`;
+      // 0.12.4: in den Editoren von UI v2/v3 nur bei Bedarf: ohne Grenze „+ Grenze“, mit Grenze eine Textzeile mit „ändern“.
+      // Aufgeklappt (oder bei Fehler) die Felder wie bisher. UI v1 bleibt unverändert: Felder immer sichtbar (0.12.2).
+      const v2 = !!(this._fedit && this._fedit.v2), open = !v2 || (e && l && e > l) || (this._fedit.limOpen || []).includes(path);
+      if (!open) {
+        if (!e && !l) return `<div class="srl slim limc"><button class="linkbtn limlk" data-a="flim" data-v="${esc(path)}">+ Grenze</button></div>`;
+        const txt = [e ? `frühestens ${e}` : "", l ? `spätestens ${l}` : ""].filter(Boolean).join(" · ");
+        return `<div class="srl slim limc"><span class="limtxt">${esc(txt)}</span><button class="linkbtn limlk" data-a="flim" data-v="${esc(path)}">ändern</button></div><div class="syear" data-year="${esc(path)}">${this._yearHtml(path)}</div>`;
+      }
+      let h = `<div class="srl slim"><span class="lb lb2">nicht vor / nach</span>${fld("earliest", "frühestens")}${fld("latest", "spätestens")}${v2 ? `<button class="linkbtn limlk" data-a="flimx" data-v="${esc(path)}">fertig</button>` : ""}</div>`;
       if (e && l && e > l) h += `<div class="limerr">„frühestens“ liegt nach „spätestens“</div>`;  // HH:MM – Textvergleich reicht
       else if (e || l) h += `<div class="syear" data-year="${esc(path)}">${this._yearHtml(path)}</div>`;
       return h;
@@ -3944,6 +3952,11 @@
         case "fwday": { const p = f.points[Number(t.dataset.i)], j = Number(v); p.weekdays = (p.weekdays || []).includes(j) ? p.weekdays.filter((x) => x !== j) : [...(p.weekdays || []), j].sort(); rerender(); return true; }
         case "fsdayadd": this._ensureSimple(f).days.push({ date: "12-24", name: "", open: { ref: "normal" }, close: { ref: "time", time: "01:00" } }); rerender(); return true;
         case "fsdaydel": f.simple.days.splice(Number(t.dataset.i), 1); rerender(); return true;
+        case "flim": case "flimx": {  // 0.12.4: Grenzen auf-/zuklappen (nur Anzeige, gemerkt bis Speichern/Abbrechen)
+          const lo = new Set(this._fedit.limOpen || []);
+          if (a === "flim") lo.add(v); else lo.delete(v);
+          this._fedit.limOpen = [...lo]; rerender(); return true;
+        }
         case "fsmadd": {
           // 0.12.2: weitere Schaltung – bei mehreren Schaltungen hat jede Tagesart ihr eigenes Ausschalten
           const s = this._ensureSimple(f), r = s.rows[v];

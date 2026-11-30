@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.12.3";
+export const V2_VERSION = "0.12.4";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -228,6 +228,13 @@ const CSS3 = `
   .v3 .v3gr small{color:var(--v2sub);text-align:right} .v3 .v3gbar{height:8px;background:var(--v2soft);border-radius:4px;overflow:hidden} .v3 .v3gbar i{display:block;height:100%;background:#e8833a}
   .v3 .v3adds{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 4px}
   .v3.narrow .ovr2 .chev{display:none}
+  /* 0.12.4: rechte Spalte „Heute“ einklappbar (Mechanik aus UI v2, Inhalt bleibt die v3-Spalte) */
+  .v3 .ovgrid.col{grid-template-columns:minmax(0,1fr) 44px}
+  .v3 .v3side{position:relative}
+  .v3 .v3sx{position:absolute;top:2px;right:2px;border:1px solid var(--v2line);background:var(--card-background-color,#fff);color:var(--v2sub);border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:16px;z-index:1}
+  .v3 .v3sidec{display:flex;justify-content:center;align-items:flex-start;padding-top:12px}
+  .v3 .v3sideb{writing-mode:vertical-rl;border:1px solid var(--v2line);background:var(--card-background-color,#fff);color:var(--primary-color);border-radius:10px;padding:12px 6px;min-height:120px;font:inherit;font-size:14px;cursor:pointer}
+  @media (max-width:900px){.v3 .ovgrid.col{grid-template-columns:1fr} .v3 .v3sidec{padding-top:0} .v3 .v3sideb{writing-mode:horizontal-tb;min-height:40px;width:100%}}
 `;
 
 /** Methoden, die auf HomeRhythmCard.prototype gelegt werden (Präfix _v2). */
@@ -1794,8 +1801,21 @@ const M = {
     let body;
     if (s3.tab === "setup") body = `<div class="v2 ${narrow ? "narrow" : ""}">${this._v2Setup(narrow)}</div>`;
     else if (st.imp && this._admin) body = `<div class="v2 ${narrow ? "narrow" : ""}">${this._v2Imp(narrow)}</div>`;
-    else body = `${this._reqBanner()}${this._headerHtml()}<div class="ovgrid"><div class="ovleft" id="ovleft">${this._v3List()}</div><div class="ovright" id="ovright">${this._timelineHtml()}</div></div>`;
+    else body = `${this._reqBanner()}${this._headerHtml()}<div class="ovgrid ${this._v3SideOpen() ? "" : "col"}"><div class="ovleft" id="ovleft">${this._v3List()}</div><div class="ovright" id="ovright">${this._v3Right()}</div></div>`;
     return `<style>${CSS}${CSS3}</style><div class="v3 ${narrow ? "narrow" : ""}">${top}${body}</div>`;
+  },
+
+  /** 0.12.4: rechte Spalte „Heute“ – zuklappbar wie in UI v2 (je Gerät gemerkt), Inhalt unverändert aus UI v3. */
+  _v3SideOpen() { return this._pref("v3Side", true) !== false; },
+  _v3Right() {
+    const today = this._data.now.slice(0, 10), day = this._tlDay();
+    const title = day === today ? "Heute" : new Date(day + "T12:00").toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
+    if (this._v3SideOpen()) return `<div class="v3side"><button class="v3sx" data-a="v3side" aria-expanded="true" title="${esc(title)} ausblenden – mehr Platz für die Liste" aria-label="${esc(title)} ausblenden">›</button>${this._timelineHtml()}</div>`;
+    // Eingeklappt: schmale Leiste mit der Zahl der noch offenen Schaltungen (wenn die Zeitleiste schon geladen ist)
+    const tl = this._tlCache && this._tlCache[this._tlKey()];
+    const n = tl && !tl.error ? tl.events.filter((e) => !e.guard && (!tl.today || e.minute > tl.now || e.running)).length : null;
+    if (!tl) this._loadTimeline(this._tlKey());
+    return `<div class="v3sidec"><button class="v3sideb" data-a="v3side" aria-expanded="false" title="${esc(title)} einblenden">‹ ${esc(title)}${n === null ? "" : ` (${n})`}</button></div>`;
   },
 
   /** Gas als kleiner Knopf in der Ansicht-Zeile („🔥 Gas 3,4 m³“) – antippen öffnet das Fenster mit allen Werten. Nicht in der Vorschau. */
@@ -1900,7 +1920,8 @@ const M = {
     const areaFloor = Object.fromEntries(d.areas.map((a) => [a.id, a.floor_id])), floorName = Object.fromEntries(d.floors.map((f) => [f.id, f.name]));
     const floorOrder = [...d.floors].sort((a, b) => (b.level ?? 0) - (a.level ?? 0)).map((f) => f.name).concat(["mehrere Etagen", "ohne Etage"]);
     const arts = this._v3Arts(), artName = Object.fromEntries(arts), selArt = new Set(this._pref("v3Art", []).filter((k) => artName[k]));
-    const stf = this._pref("v3St", "all");
+    // 0.12.4: „aktiv“ = läuft nach Plan (nicht pausiert/ruhend), „heizt / an“ = Gerätezustand; alte Werte umdeuten
+    const stf = ({ act: "now", nopause: "run" })[this._pref("v3St", "all")] || this._pref("v3St", "all");
     // Einträge
     const list = [];
     for (const r of at.rooms || []) {
@@ -1918,7 +1939,7 @@ const M = {
       const bad = this._v2FBad(it) || (this._v2FTag(it) || [])[0] === "r";
       list.push({ k: "f:" + it.id, t: "flow", id: it.id, f, it, art: it.type === "react" ? "react" : it.kind, floor: fl, act, hand: !!(atNow && it.hand), msg: !!bad, paused: !it.enabled || (f && !f.state && it.type === "plan") });
     }
-    const shown = list.filter((x) => (!selArt.size || selArt.has(x.art)) && (stf === "all" || (stf === "act" && x.act) || (stf === "hand" && x.hand) || (stf === "msg" && x.msg) || (stf === "nopause" && !x.paused)));
+    const shown = list.filter((x) => (!selArt.size || selArt.has(x.art)) && (stf === "all" || (stf === "run" && !x.paused) || (stf === "now" && x.act) || (stf === "hand" && x.hand) || (stf === "msg" && x.msg)));
     // Gruppen
     const G = this._v3Groups().filter((g, i, a) => g !== "none" && a.indexOf(g) === i);
     const keyOf = (x, g) => g === "type" ? (x.t === "room" ? "Räume" : "Abläufe") : g === "floor" ? x.floor : g === "art" ? (artName[x.art] || x.art) : "";
@@ -1939,7 +1960,7 @@ const M = {
       }).join("");
     };
     // Ansicht ▾ (eingeklappt: Zusammenfassung + Schnellfilter)
-    const gName = { none: "keine", type: "Räume / Abläufe", floor: "Etage", art: "Art" }, stName = { all: "alle", act: atNow ? "aktiv jetzt" : "aktiv dann", hand: "von Hand", msg: "mit Meldung", nopause: "ohne pausierte" };
+    const gName = { none: "keine", type: "Räume / Abläufe", floor: "Etage", art: "Art" }, stName = { all: "alle", run: "aktiv", now: atNow ? "heizt / an jetzt" : "heizt / an dann", hand: "von Hand", msg: "mit Meldung" };
     const artPills = (cls) => `<button class="${cls} ${selArt.size ? "" : "on"}" data-a="v3art" data-v="">Alles</button>` + arts.map(([k, l]) => `<button class="${cls} ${selArt.has(k) ? "on" : ""}" data-a="v3art" data-v="${k}">${esc(l)}</button>`).join("");
     const bar = `<div class="v3bar"><button class="v3tog" data-a="v3view" aria-expanded="${s3.vopen}">⚙ Ansicht ${s3.vopen ? "▴" : "▾"}</button>${this._v3GasChip()}
       <span class="v3sum">Gruppen: <b>${esc(G.map((g) => gName[g]).join(" › ") || "keine")}</b> · <b>${esc(stName[stf] || "alle")}</b></span><span class="sp"></span>${s3.vopen ? "" : artPills("chip")}</div>
@@ -2125,6 +2146,7 @@ const M = {
       case "v3gasx": if (e && e.target && e.target.closest(".v3dlg") && !e.target.closest("button[data-a=v3gasx]")) return true; s3.gas = false; this._v3GasSync(); return true;
       case "v3art": { const cur = new Set(this._pref("v3Art", [])); if (!v) cur.clear(); else if (cur.has(v)) cur.delete(v); else cur.add(v); this._setPref("v3Art", [...cur]); this._render(); return true; }
       case "v3st": this._setPref("v3St", v); this._render(); return true;
+      case "v3side": this._setPref("v3Side", !this._v3SideOpen()); this._render(); return true;
       case "v2impclose": st.imp = false; this._render(); return true;
       default: return false;
     }

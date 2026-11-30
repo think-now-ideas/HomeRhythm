@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.12.4 – UI v3: Spalte „Heute“ zuklappbar, Filter „aktiv“, Grenzen nur bei Bedarf
+- **UI v3, rechte Spalte „Heute“ zuklappbar** wie in UI v2: › klappt sie zu einer schmalen Leiste „‹ Heute (Anzahl offener Schaltungen)“ zusammen, die Liste wird breiter; Tippen holt sie zurück. Wird je Gerät gemerkt. Inhalt der Spalte unverändert.
+- **UI v3, Filter „Zustand“:** **„aktiv“** zeigt alles, was nach Plan läuft – ausgeblendet werden nur pausierte Räume und pausierte bzw. ruhende Abläufe. Räume mit geschlossenem Ventil, Räume mit Heizung aus und ausgeschaltete Geräte bleiben sichtbar. Der bisherige Filter „aktiv jetzt“ (Gerät heizt / ist offen oder an) heißt jetzt **„heizt / an jetzt“** (in der Vorschau „… dann“). „ohne pausierte“ entfällt (= „aktiv“). Gespeicherte Filter werden umgedeutet. Standard bleibt „alle“.
+- **Grenzen „frühestens / spätestens“ nur bei Bedarf** (Ablauf-Editor in UI v2 und v3): ohne Grenze steht unter einer Sonnenzeit nur „+ Grenze“, mit Grenze eine Textzeile „frühestens 16:00 · spätestens 20:00“ mit „ändern“; aufgeklappt die Felder wie bisher mit „fertig“. Bei einem Fehler („frühestens“ nach „spätestens“) bleiben die Felder offen. UI v1 unverändert.
+- Entwurf: „UI v3 Feinschliff, Entwurf 1“.
+
 ## 0.12.3 – Schaltungen in einer Zeile
 - Einfacher Modus: **Einschalten und Ausschalten einer Schaltung stehen nebeneinander** (wie im Entwurf „Mehrfach schalten“ 2); bei schmaler Ansicht (Handy) automatisch untereinander. Gilt auch, wenn das Ausschalten je Tagesart unterschiedlich ist.
 
