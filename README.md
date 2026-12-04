@@ -135,7 +135,7 @@ können bedienen, aber keine Einstellungen ändern.
 | **Heizung & Klima** | Räume nach Etagen: Ist, Soll, Stufe, Grund, „bis wann“. Aufgeklappt: Geräte, „Heute anders“, Woche, Verlauf, fremde Steuerung. Das Symbol vorne öffnet das **Bedien-Fenster** (Temperatur, Stufe, „gilt bis“, Zurück zum Plan, Links „Gerät ⤴“ zum HA-Dialog). |
 | **Abläufe** | Zeitpläne (Rollläden, Licht & Steckdosen) und Reaktionen. Jeder Ablauf zeigt Zustand, nächsten Schaltpunkt und den heutigen Verlauf; aufgeklappt Woche, Protokoll und Aktionen. Das Symbol vorne öffnet das Bedien-Fenster (alle oder einzelne Geräte schalten, nächsten Schaltpunkt überspringen). „Was wäre wenn“ steht in der Übersicht unter 🕐 Vorschau. |
 | **Geräte** | Batterie und Erreichbarkeit – Filter „Batterie schwach“ und „Nicht erreichbar“. |
-| **Funk** | (ab 0.9.17) Je Thermostat: wie viele Befehle von HomeRhythm rechtzeitig ankamen, Raumwerte, längste Verzögerung, „nicht erreichbar“, zuletzt gemeldet – 24 h und 7 Tage. Auffällige Thermostate bekommen am Raum ein gelbes ⚠. „Zählung neu beginnen“ (z. B. nach einem Umbau des Zigbee-Netzes) für Administratoren. |
+| **Funk** | (ab 0.9.17) Je Thermostat: wie viele Sollwerte von HomeRhythm rechtzeitig ankamen, Raumtemperaturen, langsamste Übernahme, „Funk weg“, zuletzt gehört. Auffällige Thermostate bekommen am Raum ein gelbes Zeichen. Ab 0.12.5 in UI v2/v3: Zeitraum wählbar (bis 30 Tage), ein zusammenfassender Satz, Grafik „Streifen je Thermostat“ oder „Säulen gesamt“ und **Marken** (z. B. „Stick gewechselt“) für Vorher/Nachher – Marken setzen nur Administratoren. UI v1: „Zählung neu beginnen“. |
 | **Einrichtung** | Räume, Stufen, Hausmodi/Energie (öffnet HA), Sicherung (Export/Import). Nur für Administratoren. |
 
 ---
@@ -415,7 +415,7 @@ Erst wenn alle Räume und Abläufe angelegt sind:
 - **Gespeichert** wird in `/config/.storage/home_rhythm.data`: Räume, Stufen, Abläufe, laufende Hand-Änderungen, die
   letzten fremden Änderungen je Thermostat (mit Name und ID des HA-Benutzers bzw. der Automation, die geändert hat) und
   ein kurzes Protokoll je Ablauf (höchstens 30 Einträge). Tagesmittel der Außentemperatur für die Jahreszeit-Automatik.
-  Ab 0.9.17 eine Funk-Zählung je Thermostat (nur Zeiten und Anzahlen, je Stunde, 7 Tage).
+  Ab 0.9.17 eine Funk-Zählung je Thermostat (nur Zeiten und Anzahlen, je Stunde; ab 0.12.5 30 Tage, Einzelereignisse 7 Tage, dazu benannte Marken).
 - **Beim Löschen der Integration** werden diese Daten und alle von HomeRhythm angelegten Automationen entfernt.
 - **Sicherung (Export)** enthält nur die Einrichtung – keine Protokolle, Hand-Änderungen oder Benutzernamen. Die Datei
   enthält aber die Namen deiner Geräte und Räume; teile sie entsprechend vorsichtig.

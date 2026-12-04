@@ -27,7 +27,7 @@ from . import flows as F
 from . import requirements as R
 from . import controls as CT
 from . import roomtemp as RT
-from .radio import RadioLog
+from .radio import KEEP_DAYS as RADIO_KEEP_DAYS, RadioLog
 from .const import (
     AUTO_RESET_MAX,
     LONG_MANUAL_SECONDS,
@@ -2281,12 +2281,8 @@ class HomeRhythmController:
         return getattr(st, "last_reported", None) or st.last_updated
 
     def radio_info(self, room_id: str, entity_id: str) -> dict[str, Any]:
-        last = self._last_sent.get(f"{room_id}|{entity_id}") or {}
-        pending = ({"since": last["since"], "tries": int(last.get("tries") or 1), "want": self._want_txt(last.get("want"))}
-                   if last.get("since") and not last.get("taken_at") else None)  # angekommen, nur noch nicht verbucht
-        st = self.hass.states.get(entity_id)
-        if st is not None and st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-            pending = None  # „nicht erreichbar“ zählt eigens; rotes ⚠ wie bisher erst, wenn es wieder da ist
+        # laufender, noch nicht übernommener Befehl; „nicht erreichbar“ zählt eigens (rotes ⚠ erst, wenn es wieder da ist)
+        pending = self._radio_pending(room_id, entity_id)
         info = self.radio.summary(entity_id, dt_util.utcnow(), self._stuck_limit(room_id), pending, self._last_seen(entity_id))
         info["limit"] = self._stuck_limit(room_id)
         info["room_value"] = bool(RT.push_targets(self.hass, entity_id)[0]) if RT.pushes(self.rooms.get(room_id) or {}) else False
@@ -2297,6 +2293,62 @@ class HomeRhythmController:
         self.radio.reset_at = dt_util.utcnow().replace(minute=0, second=0, microsecond=0) if on else None
         await self.async_save()
         self.notify_update()
+
+    def _radio_pending(self, room_id: str, entity_id: str) -> dict[str, Any] | None:
+        last = self._last_sent.get(f"{room_id}|{entity_id}") or {}
+        pending = ({"since": last["since"], "tries": int(last.get("tries") or 1), "want": self._want_txt(last.get("want"))}
+                   if last.get("since") and not last.get("taken_at") else None)
+        st = self.hass.states.get(entity_id)
+        if st is not None and st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            pending = None
+        return pending
+
+    def radio_range(self, start: datetime | None, end: datetime | None) -> dict[str, Any]:
+        """0.12.5: Funk-Rohdaten aller Thermostate für einen Zeitraum (höchstens so weit zurück, wie gezählt wird).
+
+        Nur Zeiten, Zahlen, Namen von Thermostat und Raum – keine Messwerte, keine Entitäts-Attribute.
+        """
+        now = dt_util.utcnow()
+        oldest = now - timedelta(days=RADIO_KEEP_DAYS - 1)
+        end = min(end or now, now)
+        start = max(start or (end - timedelta(hours=24)), oldest)
+        if start >= end:
+            start = end - timedelta(hours=1)
+        ents = []
+        for room_id, room in self.rooms.items():
+            for eid in all_entities(room):
+                if self.gone(eid):
+                    continue
+                st = self.hass.states.get(eid)
+                limit = self._stuck_limit(room_id)
+                ents.append({
+                    "entity_id": eid,
+                    "name": (st.attributes.get("friendly_name") if st else None) or eid,
+                    "room_id": room_id,
+                    "room": room.get("name") or room_id,
+                    "fritz": room.get("kind") == "fritz",
+                    "room_value": bool(RT.push_targets(self.hass, eid)[0]) if RT.pushes(room) else False,
+                    "limit": limit,
+                    "last_seen": (ls.isoformat() if (ls := self._last_seen(eid)) else None),
+                    "offline": st is not None and st.state == STATE_UNAVAILABLE,
+                    **self.radio.range(eid, start, end, now, limit, self._radio_pending(room_id, eid)),
+                })
+        return {"from": start.isoformat(), "to": end.isoformat(), "now": now.isoformat(), "oldest": oldest.isoformat(),
+                "marks": self.radio.marks, "ents": ents}
+
+    async def async_radio_mark(self, action: str, name: str | None = None, at: datetime | None = None,
+                               mark_id: str | None = None) -> dict[str, Any] | None:
+        """0.12.5: Marke setzen („Stick gewechselt“) oder löschen."""
+        now = dt_util.utcnow()
+        if action == "add":
+            mark = self.radio.add_mark(name or "", at or now, now)
+        else:
+            if not self.radio.delete_mark(mark_id or ""):
+                raise ValueError("Marke nicht gefunden")
+            mark = None
+        await self.async_save()
+        self.notify_update()
+        return mark
 
     def rooms_light(self) -> list[dict[str, Any]]:
         """0.9.13: leichte Raumliste für andere Karten (HomeCockpit) – ohne Verlauf, Hinweise, Geräte."""
@@ -2563,6 +2615,7 @@ class HomeRhythmController:
             "default_temps": E.DEFAULT_LEVEL_TEMPS,
             "now": dt_util.now().isoformat(),
             "radio_reset": self.radio.reset_at.isoformat() if self.radio.reset_at else None,  # 0.9.17
+            "radio_marks": self.radio.marks,  # 0.12.5
         }
 
     def _humidity_sensor_list(self) -> list[dict[str, Any]]:

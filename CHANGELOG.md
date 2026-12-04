@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.12.5 – Funk: Zeitraum wählbar, Grafik, Werte in Worten, Marken
+- **Reiter „Funk“ neu (UI v2 und v3, Einrichtung → Geräte & Funk):**
+  - **Zeitraum wählbar:** seit Marke · heute · 24 Std. · 3 Tage · 7 Tage · 30 Tage · eigener (von/bis). Alle Zahlen, Grafik und Tabelle richten sich danach.
+  - **Ein Satz statt Rätselzahlen**, z. B. „6 von 6 Sollwerten kamen rechtzeitig an. 2 von 50 Raumtemperaturen fehlten (…). Funk weg bei 5 Thermostaten, zusammen 95 Min.“, dazu vier Kennzahlen.
+  - **Grafik:** Standard „Streifen je Thermostat“ (ein Kästchen je Stunde bzw. 3/6 Std. oder Tag: grün alles angekommen, gelb verspätet oder Raumtemperatur fehlte, rot nie angekommen, grau Funk weg); umschaltbar auf „Säulen gesamt“ (Sollwerte je Zeitabschnitt, Linie = Anteil angekommener Raumtemperaturen).
+  - **Tabelle in Worten:** Urteil (gut · auffällig · Problem · nichts gesendet), „Sollwerte angekommen: 2 von 2“, „Raumtemperatur übermittelt“, „Langsamste Übernahme“, „Funk weg“, „Zuletzt gehört“; statt „–“ steht der Grund („nichts gesendet“, „kein Raumsensor“). „Was bedeuten die Spalten?“ erklärt jede Spalte.
+  - **Einzelheiten** zum gewählten Thermostat mit den Aussetzern im Zeitraum.
+- **Marken statt „Zählung neu beginnen“** (UI v2/v3, nur Administratoren): benannte Zeitpunkte wie „Stick gewechselt“. In der Grafik steht dort eine blaue Linie, „seit Marke“ zeigt nur die Zeit danach; es wird nichts gelöscht. Die neueste Marke setzt auch die 24-h-Wertung für das gelbe Zeichen neu an. UI v1 behält „Zählung neu beginnen“.
+- **Länger gespeichert:** Stundenwerte 30 Tage (bisher 8), einzelne Ereignisse 7 Tage (bisher 26 Std.). Weiterhin nur Zeiten und Anzahlen.
+- Neue Websocket-Befehle `home_rhythm/radio/range` (lesen) und `home_rhythm/radio/mark` (nur Admin).
+- Entwurf: „Funk, Entwurf 2“.
+
 ## 0.12.4 – UI v3: Spalte „Heute“ zuklappbar, Filter „aktiv“, Grenzen nur bei Bedarf
 - **UI v3, rechte Spalte „Heute“ zuklappbar** wie in UI v2: › klappt sie zu einer schmalen Leiste „‹ Heute (Anzahl offener Schaltungen)“ zusammen, die Liste wird breiter; Tippen holt sie zurück. Wird je Gerät gemerkt. Inhalt der Spalte unverändert.
 - **UI v3, Filter „Zustand“:** **„aktiv“** zeigt alles, was nach Plan läuft – ausgeblendet werden nur pausierte Räume und pausierte bzw. ruhende Abläufe. Räume mit geschlossenem Ventil, Räume mit Heizung aus und ausgeschaltete Geräte bleiben sichtbar. Der bisherige Filter „aktiv jetzt“ (Gerät heizt / ist offen oder an) heißt jetzt **„heizt / an jetzt“** (in der Vorschau „… dann“). „ohne pausierte“ entfällt (= „aktiv“). Gespeicherte Filter werden umgedeutet. Standard bleibt „alle“.

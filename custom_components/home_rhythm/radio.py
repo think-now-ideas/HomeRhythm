@@ -5,21 +5,26 @@ HomeRhythm merkt sich, ob seine eigenen Befehle an einem Thermostat ankommen:
 - Raumwert (an Thermostate mit externem Fühler-Eingang gesendete Raumtemperatur): angekommen oder nicht
 - wie oft und wie lange das Thermostat in HA „nicht erreichbar“ war
 
-Gespeichert wird je Thermostat und Stunde nur eine kleine Zählung (7 Tage), dazu die Ereignisse der letzten
-gut 24 Stunden für Band und Liste in der Karte. Keine Messwerte, keine Namen – nur Zeiten und Zahlen.
+Gespeichert wird je Thermostat und Stunde nur eine kleine Zählung (seit 0.12.5: 30 Tage), dazu die Ereignisse der
+letzten 7 Tage für Grafik und Liste in der Karte. Keine Messwerte, keine Namen – nur Zeiten und Zahlen.
+0.12.5: Marken (z. B. „Stick gewechselt“) statt „Zählung neu beginnen“ – benannte Zeitpunkte, an denen die Karte
+vorher/nachher vergleicht; die Zählung selbst bleibt vollständig.
 Gezählt wird nur, was HomeRhythm selbst sendet; Störungen anderer Geräte sieht HomeRhythm nicht.
 """
 
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.util import dt as dt_util
 
-KEEP_DAYS = 8  # Stundenzählung (7 Tage Anzeige + heute)
-KEEP_EVENTS = timedelta(hours=26)
-MAX_EVENTS = 60  # je Thermostat
+KEEP_DAYS = 31  # Stundenzählung (0.12.5: 30 Tage Anzeige + heute; vorher 8)
+KEEP_EVENTS = timedelta(days=7)  # 0.12.5: vorher 26 h
+MAX_EVENTS = 400  # je Thermostat (aufeinanderfolgende Raumwert-Ausfälle sind schon zusammengefasst)
+MAX_MARKS = 20
+MARK_NAME_LEN = 40
 RV_LIMIT = timedelta(minutes=5)  # so lange darf ein Raumwert bis zur Rückmeldung brauchen
 # Grenzen für das gelbe ⚠ (letzte 24 h, abgestimmt am 26.11.2026 mit Entwurf 1)
 YELLOW_OFF_COUNT = 3
@@ -44,16 +49,21 @@ class RadioLog:
 
     def __init__(self) -> None:
         self.data: dict[str, dict[str, Any]] = {}
-        self.reset_at: datetime | None = None  # „Zählung neu beginnen“ (volle Stunde)
+        self.reset_at: datetime | None = None  # „Zählung neu beginnen“ (volle Stunde, UI v1)
+        self.marks: list[dict[str, str]] = []  # 0.12.5: [{id, at, name}], älteste zuerst
         self._rv_pending: dict[str, dict[str, Any]] = {}
         self._off_since: dict[str, datetime] = {}
 
     # ------------------------------------------------------------------ Speichern
     def load(self, raw: Any) -> None:
-        self.data, self.reset_at = {}, None
+        self.data, self.reset_at, self.marks = {}, None, []
         if not isinstance(raw, dict):
             return
         self.reset_at = _parse(raw.get("reset_at"))
+        for m in raw.get("marks") or []:
+            if isinstance(m, dict) and (at := _parse(m.get("at"))) and isinstance(m.get("name"), str) and isinstance(m.get("id"), str):
+                self.marks.append({"id": m["id"][:16], "at": at.isoformat(), "name": m["name"][:MARK_NAME_LEN]})
+        self.marks.sort(key=lambda m: m["at"])
         for eid, d in (raw.get("ents") or {}).items():
             if not isinstance(d, dict):
                 continue
@@ -62,7 +72,7 @@ class RadioLog:
             self.data[eid] = {"b": buckets, "ev": events}
 
     def dump(self) -> dict[str, Any]:
-        return {"reset_at": self.reset_at.isoformat() if self.reset_at else None, "ents": self.data}
+        return {"reset_at": self.reset_at.isoformat() if self.reset_at else None, "marks": self.marks, "ents": self.data}
 
     def forget(self, entity_id: str) -> None:
         self.data.pop(entity_id, None)
@@ -76,6 +86,29 @@ class RadioLog:
             for k in [k for k in d["b"] if k < cut_key]:
                 d["b"].pop(k)
             d["ev"] = [e for e in d["ev"] if (_parse(e.get("e")) or now) >= cut_ev][-MAX_EVENTS:]
+        # Marken nur so lange, wie es Zahlen dazu gibt
+        cut_mark = now - timedelta(days=KEEP_DAYS)
+        self.marks = [m for m in self.marks if (_parse(m["at"]) or now) >= cut_mark]
+
+    # ------------------------------------------------------------------ Marken (0.12.5)
+    def add_mark(self, name: str, at: datetime, now: datetime) -> dict[str, str]:
+        """Benannter Zeitpunkt, z. B. „Stick gewechselt“. Nicht in der Zukunft, nicht älter als die Zählung."""
+        name = " ".join(str(name).split())[:MARK_NAME_LEN]
+        if not name:
+            raise ValueError("Name fehlt")
+        if at > now + timedelta(minutes=1) or at < now - timedelta(days=KEEP_DAYS - 1):
+            raise ValueError("Zeitpunkt außerhalb der Zählung")
+        mark = {"id": secrets.token_hex(4), "at": at.isoformat(), "name": name}
+        self.marks = sorted([*self.marks, mark], key=lambda m: m["at"])[-MAX_MARKS:]
+        return mark
+
+    def delete_mark(self, mark_id: str) -> bool:
+        before = len(self.marks)
+        self.marks = [m for m in self.marks if m["id"] != mark_id]
+        return len(self.marks) != before
+
+    def newest_mark(self) -> datetime | None:
+        return _parse(self.marks[-1]["at"]) if self.marks else None
 
     # ------------------------------------------------------------------ Erfassen
     def _ent(self, entity_id: str) -> dict[str, Any]:
@@ -156,9 +189,12 @@ class RadioLog:
 
     # ------------------------------------------------------------------ Auswerten
     def counting_from(self, now: datetime, hours: int = 24) -> datetime:
+        """Beginn der 24-h-Wertung für das gelbe Zeichen: frühestens ab „Zählung neu beginnen“ bzw. der neuesten Marke
+        (ein Umbau soll alte Aussetzer nicht weiter melden)."""
         start = now - timedelta(hours=hours)
-        if self.reset_at and self.reset_at > start:
-            return self.reset_at
+        for t in (self.reset_at, self.newest_mark()):
+            if t and t > start and t <= now:
+                start = t
         return start
 
     def summary(self, entity_id: str, now: datetime, limit: float, pending: dict[str, Any] | None = None,
@@ -243,3 +279,26 @@ class RadioLog:
                 total += 1
             out.append({"date": day, "share": round(good / total * 100) if total else None, "off": off})
         return out
+
+    def range(self, entity_id: str, start: datetime, end: datetime, now: datetime, limit: float,
+              pending: dict[str, Any] | None = None) -> dict[str, Any]:
+        """0.12.5: Rohdaten für die Karte – Stundenzähler und Ereignisse im Zeitraum [start, end).
+
+        Die Karte rechnet Kennzahlen, Grafik und Tabelle selbst aus (so gelten für jeden Zeitraum dieselben Regeln).
+        Stunden sind lokale Stunden „JJJJ-MM-TTTHH“; die Stunde, in der der Zeitraum beginnt, zählt ganz mit.
+        """
+        d = self.data.get(entity_id) or {"b": {}, "ev": []}
+        k0, k1 = _hour_key(start), _hour_key(end)
+        buckets = {k: dict(b) for k, b in d["b"].items() if k0 <= k <= k1}
+        events = []
+        for e in d["ev"]:
+            s, en = _parse(e.get("s")), _parse(e.get("e"))
+            if not s or s >= end or (en or now) < start:
+                continue
+            events.append(dict(e))
+        if pending and pending.get("since") and (now - pending["since"]).total_seconds() >= limit and pending["since"] < end:
+            events.append({"k": "hang", "s": pending["since"].isoformat(), "e": None, "tries": pending.get("tries", 1), "want": pending.get("want", "")})
+        if (off := self._off_since.get(entity_id)) and off < end:
+            events.append({"k": "off", "s": off.isoformat(), "e": None})
+        events.sort(key=lambda e: e["s"])
+        return {"b": buckets, "ev": events[-MAX_EVENTS:]}

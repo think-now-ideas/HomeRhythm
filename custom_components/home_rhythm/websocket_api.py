@@ -9,12 +9,14 @@ Alle Eingaben werden im Controller bzw. in ``flows.normalize_*`` geprüft.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, EVENT_UPDATED, START_TABS
 
@@ -31,7 +33,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     for handler in (ws_state, ws_room_save, ws_room_delete, ws_manual_clear, ws_preview, ws_hint_dismiss, ws_room_kind, ws_hint_reset, ws_today_set, ws_event_set, ws_season_auto_set, ws_levels_save,
                     ws_flow_save, ws_flow_delete, ws_flow_order, ws_flow_enabled, ws_flow_apply, ws_flow_skip, ws_flow_hold, ws_flow_test,
                     ws_flow_stop, ws_flow_switch, ws_flow_preview, ws_flow_sim, ws_timeline, ws_at, ws_day_states, ws_export, ws_import, ws_requirement_set, ws_flow_expand, ws_flow_simplify, ws_start_tab_set, ws_ui_set, ws_observe_export, ws_control_learn, ws_room_manual,
-                    ws_rooms, ws_subscribe, ws_radio_reset, ws_energy_save, ws_hai_scan, ws_hai_act, ws_hai_choose, ws_hai_automation):
+                    ws_rooms, ws_subscribe, ws_radio_reset, ws_radio_range, ws_radio_mark, ws_energy_save, ws_hai_scan, ws_hai_act, ws_hai_choose, ws_hai_automation):
         websocket_api.async_register_command(hass, handler)
 
 
@@ -566,6 +568,48 @@ async def ws_radio_reset(hass: HomeAssistant, connection, msg) -> None:
         return
     await ctrl.async_radio_reset(msg["on"])
     connection.send_result(msg["id"], {"reset_at": ctrl.radio.reset_at.isoformat() if ctrl.radio.reset_at else None})
+
+
+def _ws_time(v: Any) -> datetime | None:
+    if v in (None, ""):
+        return None
+    t = dt_util.parse_datetime(str(v)[:40])
+    if t is None:
+        raise vol.Invalid("Zeitpunkt")
+    return dt_util.as_utc(t) if t.tzinfo else dt_util.as_utc(t.replace(tzinfo=dt_util.get_default_time_zone()))
+
+
+# 0.12.5: Funk-Rohdaten für einen Zeitraum (Reiter „Funk“ in UI v2/v3). Nur lesen – auch für Nicht-Admins,
+# wie der übrige Zustand der Karte.
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/radio/range", vol.Optional("start"): vol.Any(None, str),
+                                  vol.Optional("end"): vol.Any(None, str)})
+@callback
+def ws_radio_range(hass: HomeAssistant, connection, msg) -> None:
+    if not (ctrl := _controller(hass, connection, msg)):
+        return
+    try:
+        start, end = _ws_time(msg.get("start")), _ws_time(msg.get("end"))
+    except vol.Invalid:
+        connection.send_error(msg["id"], "invalid", "Zeitpunkt nicht lesbar")
+        return
+    connection.send_result(msg["id"], ctrl.radio_range(start, end))
+
+
+# 0.12.5: Marke setzen/löschen (betrifft die Anzeige für alle – nur Administratoren).
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_rhythm/radio/mark", vol.Required("do"): vol.In(["add", "delete"]),
+                                  vol.Optional("name"): vol.All(str, vol.Length(max=80)), vol.Optional("at"): vol.Any(None, str),
+                                  vol.Optional("mark"): vol.All(str, vol.Match(r"^[0-9a-f]{8}$"))})
+@websocket_api.async_response
+async def ws_radio_mark(hass: HomeAssistant, connection, msg) -> None:
+    if not (ctrl := _controller(hass, connection, msg)):
+        return
+    try:
+        mark = await ctrl.async_radio_mark(msg["do"], msg.get("name"), _ws_time(msg.get("at")), msg.get("mark"))
+    except (ValueError, vol.Invalid) as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"], {"mark": mark, "marks": ctrl.radio.marks})
 
 
 @websocket_api.require_admin

@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.12.4";
+export const V2_VERSION = "0.12.5";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -164,6 +164,46 @@ const CSS = `
   .v2 .rlist .tag{font-size:10px;padding:0 6px;flex:none}.v2 .rlist button{overflow:hidden}.v2 .rlist button .rn{white-space:normal}
   .v2.rc2 .tile{cursor:pointer;border:0;padding:0;box-shadow:none;background:none}.v2 .rc2ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}.v2 .rc2ctl b{min-width:52px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
   .v2 .vbtn:disabled{opacity:.45;cursor:default}.v2 .v2hint{margin:0 0 10px}.v2 .v2hint.tip .hintrow{background:var(--v2soft)}.v2 .olp{color:#a15c00;white-space:nowrap}.v2 .bsw{display:inline-flex;gap:4px;margin-left:10px}.v2 .bsw button{font:inherit;font-size:12px;border:1px solid var(--v2line);background:none;color:var(--primary-text-color);border-radius:12px;padding:1px 9px;cursor:pointer}.v2 .bsw button.on{background:var(--primary-color);color:#fff;border-color:var(--primary-color)}.v2 .v2hint .foreign,.v2 .v2hint .warnbox{margin:0}
+  /* 0.12.5 Funk (Entwurf „Funk“ 2) */
+  .v2 .fk2{display:grid;gap:12px}.v2 .fk2 .v2box{margin:0}.v2 .fk2 h3{font-size:16px;font-weight:500;margin:0 0 8px}
+  .v2 .fk2range{gap:6px}.v2 .fk2own{margin-top:8px;gap:10px}.v2 .fk2own input,.v2 .fk2add input{font-size:16px}
+  .v2 .fk2verdict{font-size:17px;line-height:1.45;margin:12px 0 4px}.v2 .fk2verdict b{font-weight:600}
+  .v2 .fk2figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px;margin-top:10px}
+  .v2 .fk2fg{border-left:3px solid var(--v2line);padding:2px 0 2px 10px}.v2 .fk2fg b{display:block;font-size:24px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums}.v2 .fk2fg small{color:var(--v2sub);font-size:12.5px}
+  .v2 .fk2fg.ok{border-color:var(--success-color,#43a047)}.v2 .fk2fg.warn{border-color:var(--warning-color,#ffa600)}.v2 .fk2fg.bad{border-color:var(--error-color,#db4437)}.v2 .fk2fg.off{border-color:var(--disabled-text-color,#9aa0a6)}
+  .v2 .fk2 i.ok{background:var(--success-color,#43a047)}.v2 .fk2 i.warn{background:var(--warning-color,#ffa600)}.v2 .fk2 i.bad,.v2 .fk2 i.lost{background:var(--error-color,#db4437)}.v2 .fk2 i.off{background:var(--disabled-text-color,#9aa0a6)}.v2 .fk2 i.none{background:var(--v2soft)}
+  .v2 .fk2a{margin-top:10px;display:grid;gap:3px}
+  .v2 .fk2ln{display:grid;grid-template-columns:minmax(90px,230px) minmax(0,1fr);gap:8px;align-items:center}
+  .v2 .fk2ln.sel .fk2nm .l{color:var(--primary-color);font-weight:600}
+  .v2 .fk2nm{border:0;background:none;font:inherit;color:var(--primary-text-color);text-align:left;padding:0;cursor:pointer;min-height:24px;overflow:hidden}.v2 .fk2nm span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.v2 .fk2nm .l{font-size:13.5px}.v2 .fk2nm .s{display:none}
+  .v2 .fk2cells{display:grid;gap:2px;height:20px}.v2 .fk2cells i{border-radius:2px;cursor:pointer;min-width:1px}.v2 .fk2cells i.off{opacity:.8}
+  .v2 .fk2ax{position:relative;height:34px;font-size:12px;color:var(--v2sub)}.v2 .fk2ax > span{position:absolute;top:2px;white-space:nowrap}
+  .v2 .fk2mk{position:absolute;top:-6px;bottom:0;width:2px;background:var(--primary-color)}.v2 .fk2mk span{position:absolute;top:20px;left:4px;white-space:nowrap;font-style:normal;color:var(--primary-color);font-size:12px}.v2 .fk2mk.r span{left:auto;right:4px}
+  .v2 .fk2a{position:relative}.v2 .fk2ov{position:absolute;inset:-4px 0 0 0;display:grid;grid-template-columns:minmax(90px,230px) minmax(0,1fr);gap:8px;pointer-events:none}.v2 .fk2ov > div{position:relative}
+  .v2 .fk2ov .fk2mk{top:0;bottom:0}.v2 .fk2ov .fk2mk span{top:auto;bottom:0}
+  .v2 .fk2leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12.5px;color:var(--v2sub)}.v2 .fk2leg i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px}.v2 .fk2leg i.mk{background:var(--primary-color);width:3px}.v2 .fk2leg i.rvl{background:var(--primary-color);height:3px;vertical-align:3px}
+  .v2 .fk2b{display:grid;grid-template-columns:34px minmax(0,1fr) 44px;gap:6px;margin-top:10px}.v2 .fk2b.ax{margin-top:0}
+  .v2 .fk2y{display:flex;flex-direction:column;justify-content:space-between;font-size:12px;color:var(--v2sub);text-align:right;height:200px}.v2 .fk2y.r{text-align:left}.v2 .fk2y.r span:nth-child(2){margin-bottom:auto;margin-top:26px}
+  .v2 .fk2plot{position:relative;height:200px;border-bottom:1px solid var(--v2line)}.v2 .fk2pm{position:absolute;inset:0;pointer-events:none}.v2 .fk2pm .fk2mk{top:0;bottom:-12px}.v2 .fk2pm .fk2mk span{display:none}.v2 .fk2g80{position:absolute;left:0;right:0;top:20%;border-top:1px dashed var(--warning-color,#ffa600)}
+  .v2 .fk2bars{position:absolute;inset:0;display:grid;gap:2px}.v2 .fk2col{position:relative}
+  .v2 .fk2col .st{position:absolute;left:0;right:0;bottom:0;top:0;display:flex;flex-direction:column;justify-content:flex-end}.v2 .fk2col .st i{display:block}
+  .v2 .fk2col s{position:absolute;left:20%;right:20%;height:3px;margin-bottom:-1px;background:var(--primary-color);border-radius:2px}
+  .v2 .fk2col u{position:absolute;left:0;right:0;bottom:-10px;height:6px;text-decoration:none}.v2 .fk2col u.on{background:var(--disabled-text-color,#9aa0a6)}
+  .v2 .fk2scroll{overflow-x:auto}.v2 .fk2t{width:100%;border-collapse:collapse;font-size:14px}
+  .v2 .fk2t th{font-weight:500;font-size:12.5px;color:var(--v2sub);text-align:left;padding:6px 8px;border-bottom:1px solid var(--v2line);vertical-align:bottom}
+  .v2 .fk2t td{padding:8px;border-bottom:1px solid var(--v2line);vertical-align:top}.v2 .fk2t .n{text-align:right;white-space:nowrap}.v2 .fk2t small{display:block;color:var(--v2sub);font-size:12.5px}
+  .v2 .fk2t tbody tr{cursor:pointer}.v2 .fk2t tbody tr:hover td,.v2 .fk2t tr.sel td{background:rgba(3,169,244,.08)}
+  .v2 .fk2p{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12.5px;white-space:nowrap}.v2 .fk2p.ok{background:var(--v2okbg);color:var(--v2ok)}.v2 .fk2p.warn{background:var(--v2orgbg);color:var(--v2org)}.v2 .fk2p.bad{background:var(--v2errbg);color:var(--v2err)}.v2 .fk2p.idle{background:var(--v2soft);color:var(--v2sub)}
+  .v2 .fk2help{margin-top:10px}.v2 .fk2help summary{cursor:pointer;color:var(--primary-color);padding:4px 0}.v2 .fk2help dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;margin:8px 0;font-size:14px}.v2 .fk2help dt{font-weight:600}.v2 .fk2help dd{margin:0}
+  .v2 .fk2det p{margin:4px 0}.v2 .fk2ev{list-style:none;padding:0;margin:8px 0 0}.v2 .fk2ev li{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px;padding:5px 0;border-top:1px solid var(--v2line);font-size:14px}.v2 .fk2ev .t{color:var(--v2sub);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .v2 .fk2mkc{display:inline-flex;align-items:center;gap:2px}.v2 .fk2x{border:0;background:none;color:var(--v2sub);cursor:pointer;min-width:32px;min-height:32px;font:inherit}
+  .v2 .fk2add{gap:8px}.v2 .fk2err{color:var(--v2err);font-size:13px}
+  @container (max-width:620px){
+    .v2 .fk2ln,.v2 .fk2ov{grid-template-columns:76px minmax(0,1fr)}.v2 .fk2nm .l{display:none}.v2 .fk2nm .s{display:block;font-size:12.5px}
+    .v2 .fk2help dl{grid-template-columns:minmax(0,1fr)}
+    .v2 .fk2t thead{display:none}.v2 .fk2t tr{display:grid;padding:8px 0;border-bottom:1px solid var(--v2line)}.v2 .fk2t td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0;text-align:right}
+    .v2 .fk2t td::before{content:attr(data-l);color:var(--v2sub);text-align:left}.v2 .fk2t td:first-child{display:block;text-align:left;font-weight:600}.v2 .fk2t td small{display:inline;margin-left:6px}
+  }
   .v2.narrow .rgrid{grid-template-columns:1fr}.v2.narrow .rlist{display:none}.v2.narrow .pdt{grid-template-columns:78px minmax(0,1fr)}
 `;
 
@@ -1132,6 +1172,7 @@ const M = {
   /** Änderungen an Eingabefeldern (Zeit, Stufe, Standard-Stufe). */
   _v2Change(a, t) {
     if (this._uiVersion() === "v3" && this._v3Change(a, t)) return true;  // 0.12.0
+    if (String(a).startsWith("fk2")) return this._fk2Change(a, t);  // 0.12.5 Funk
     if (a === "v2hgrp") { this._setPref("v2HGroup", t.checked); this._render(); return true; }  // 0.11.4
     if (a === "v3uishow" || a === "v3uidef") {  // 0.12.0: Oberflächen im Umschalter / Standard (nur Admin, serverseitig)
       const us = this._data.ui_set || { show: ["v1", "v2", "v3"], default: "v2" };
@@ -1468,7 +1509,7 @@ const M = {
       case "levels": this._levelsOpen = true; body = `<div class="v2box">${this._levelsHtml()}</div>`; break;
       case "energy": body = this._v2Energy(); break;
       case "devs": body = `<div class="rtabs">${[["dev", "Geräte"], ["radio", "Funk"]].map(([k, l]) => `<button data-a="v2sdev" data-v="${k}" class="${(st.sdev || "dev") === k ? "on" : ""}">${l}</button>`).join("")}</div>
-        <div class="v2box">${(st.sdev || "dev") === "dev" ? this._devicesHtml() : this._radioTabHtml()}</div>`; break;
+        ${(st.sdev || "dev") === "dev" ? `<div class="v2box">${this._devicesHtml()}</div>` : ""}${(st.sdev || "dev") === "dev" ? "" : this._v2Radio()}`; break;
       case "view": body = this._v2SetupView(); break;
       default: body = this._v2SetupSave();
     }
@@ -1710,11 +1751,263 @@ const M = {
     return t.map((x) => ({ minute: x.minute, cat: "ha", icon: "🏠", title: x.name, text: `aus HA · ${x.text}`, ha: true }));
   },
 
+  // ---------------------------------------------------------------- 0.12.5 Funk (Entwurf „Funk“ 2)
+  /** Zeitraum des Reiters „Funk“ als [Anfang, Ende] in ms. */
+  _fk2Span() {
+    const f = this._fk2(), now = this._data && this._data.now ? Date.parse(this._data.now) : Date.now();
+    const marks = this._fk2Marks();
+    if (f.r === "mark") { const m = marks.find((x) => x.id === f.mark) || marks[marks.length - 1]; if (m) return [Date.parse(m.at), now]; return [now - 24 * 3600e3, now]; }
+    if (f.r === "today") { const d = new Date(now); d.setHours(0, 0, 0, 0); return [d.getTime(), now]; }
+    if (f.r === "own" && f.from && f.to && f.to > f.from) return [f.from, Math.min(f.to, now)];
+    return [now - Number(f.r === "own" ? 48 : f.r) * 3600e3, now];
+  },
+  _fk2() {
+    const st = this._v2State();
+    if (!st.fk2) { const m = this._fk2Marks(); st.fk2 = { r: m.length ? "mark" : "24", mark: m.length ? m[m.length - 1].id : null, v: this._pref("fk2View", "A"), sel: null, data: null, key: "", loading: false, err: "", add: false }; }
+    return st.fk2;
+  },
+  _fk2Marks() { return (this._fk2Data() && this._fk2Data().marks) || (this._data && this._data.radio_marks) || []; },
+  _fk2Data() { return this._v2 && this._v2.fk2 && this._v2.fk2.data; },
+  /** Lädt die Rohdaten für den Zeitraum (home_rhythm/radio/range); neu nach 2 Min. oder bei anderem Zeitraum. */
+  _fk2Load(force) {
+    const f = this._fk2(), [a, b] = this._fk2Span(), key = `${f.r}|${f.mark}|${f.from}|${f.to}`;
+    if (f.loading || (!force && f.data && f.key === key && Date.now() - f.at < 120e3)) return;
+    f.loading = true;
+    this._ws({ type: "home_rhythm/radio/range", start: new Date(a).toISOString(), end: new Date(b).toISOString() })
+      .then((r) => { f.data = r; f.key = key; f.at = Date.now(); f.err = ""; })
+      .catch((e) => { f.err = (e && e.message) || "Laden fehlgeschlagen"; f.at = Date.now(); f.key = key; })
+      .finally(() => { f.loading = false; this._render(); });
+  },
+  _fk2Hour(k) { const [d, h] = String(k).split("T"); const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd, Number(h)).getTime(); },
+  /** Zahlen eines Thermostats im Zeitraum [a, b) aus Stundenzählern und Ereignissen. */
+  _fk2Stats(e, a, b) {
+    const s = { ok: 0, late: 0, lost: 0, dmax: 0, off: 0, offs: 0, rv: 0, rvok: 0, hang: false };
+    const a0 = new Date(a); a0.setMinutes(0, 0, 0);
+    for (const [k, c] of Object.entries(e.b || {})) {
+      const t = this._fk2Hour(k);
+      if (t < a0.getTime() || t >= b) continue;
+      s.ok += c.ok || 0; s.late += c.late || 0; s.lost += c.lost || 0; s.off += c.off || 0; s.offs += c.offs || 0; s.rv += c.rv || 0; s.rvok += c.rvok || 0;
+      s.dmax = Math.max(s.dmax, c.dmax || 0);
+    }
+    const now = Date.parse(this._fk2Data().now);
+    for (const ev of e.ev || []) {
+      if (ev.e) continue;
+      const t = Date.parse(ev.s);
+      if (ev.k === "hang" && t < b) { s.lost += 1; s.hang = true; s.dmax = Math.max(s.dmax, Math.round((now - t) / 1000)); }
+      if (ev.k === "off" && t < b) { s.off += t >= a0.getTime() ? 1 : 0; s.offs += Math.round((Math.min(b, now) - Math.max(a, t)) / 1000); }
+    }
+    s.cmd = s.ok + s.late + s.lost;
+    s.share = s.rv ? Math.round((s.rvok / s.rv) * 100) : null;
+    s.lvl = s.lost ? "bad" : (s.late || s.off >= 3 || (s.rv >= 5 && s.share < 80)) ? "warn" : (s.cmd || s.rv || s.off) ? "ok" : "idle";
+    return s;
+  },
+  /** Zustand eines Kästchens der Grafik A: bad · warn · off · ok · none. */
+  _fk2Cell(e, c0, c1) {
+    let w = 0;
+    const R = ["none", "ok", "off", "warn", "bad"];
+    for (const [k, c] of Object.entries(e.b || {})) {
+      const t = this._fk2Hour(k);
+      if (t < c0 || t >= c1) continue;
+      if (c.lost) w = Math.max(w, 4); else if (c.late || c.rv > c.rvok) w = Math.max(w, 3); else if (c.off) w = Math.max(w, 2); else if (c.ok || c.rv) w = Math.max(w, 1);
+    }
+    const now = Date.parse(this._fk2Data().now);
+    for (const ev of e.ev || []) {
+      const s = Date.parse(ev.s), en = ev.e ? Date.parse(ev.e) : now;
+      if (s >= c1 || en <= c0) continue;
+      if (ev.k === "off") w = Math.max(w, 2);
+      if (ev.k === "hang") w = 4;
+    }
+    return R[w];
+  },
+  _fk2Step(a, b) { const h = (b - a) / 3600e3; return (h <= 30 ? 1 : h <= 80 ? 3 : h <= 8 * 24 ? 6 : 24) * 3600e3; },
+  _fk2Fmt(t, day) {
+    const d = new Date(t), p = (n) => String(n).padStart(2, "0");
+    return `${day ? `${d.toLocaleDateString("de-DE", { weekday: "short" })} ${p(d.getDate())}.${p(d.getMonth() + 1)}. ` : ""}${p(d.getHours())}:${p(d.getMinutes())}`;
+  },
+  _fk2Min(sec) { return sec < 60 ? "unter 1 Min." : sec < 5400 ? `${Math.round(sec / 60)} Min.` : `${num(sec / 3600, 1)} Std.`; },
+  _fk2Ticks(a, n, step) {
+    const out = [];
+    let last = -1;
+    for (let i = 0; i < n; i++) {
+      const t = a + i * step, d = new Date(t), day = step > 3600e3;
+      if (day && d.getHours() >= step / 3600e3) continue;
+      if (i - last < Math.ceil(n / (day ? 7 : 8))) continue;
+      last = i;
+      out.push(`<span style="left:${((i / n) * 100).toFixed(2)}%">${esc(day ? this._fk2Fmt(t, true).slice(0, 9) : this._fk2Fmt(t))}</span>`);
+    }
+    return out.join("");
+  },
+  _fk2MarkLines(a, b) {
+    return this._fk2Marks().filter((m) => { const t = Date.parse(m.at); return t >= a && t <= b; })
+      .map((m) => { const x = ((Date.parse(m.at) - a) / (b - a)) * 100;  // Name rechts der Linie, im rechten Drittel links davon
+        return `<i class="fk2mk${x > 66 ? " r" : ""}" style="left:${x.toFixed(2)}%" title="${esc(m.name)}"><span>${esc(m.name)}</span></i>`; }).join("");
+  },
+  /** Reiter „Funk“ (Einrichtung → Geräte & Funk) in UI v2 und v3. */
+  _v2Radio() {
+    const f = this._fk2(), D = this._fk2Data();
+    this._fk2Load(false);
+    const marks = this._fk2Marks(), cur = marks.find((m) => m.id === f.mark) || marks[marks.length - 1];
+    if (f.r === "mark" && !cur) f.r = "24";
+    const R = [["mark", cur ? `seit Marke: ${cur.name}` : null], ["today", "heute"], ["24", "24 Std."], ["72", "3 Tage"], ["168", "7 Tage"], ["720", "30 Tage"], ["own", "eigener …"]];
+    const p = (n) => String(n).padStart(2, "0"), loc = (t) => { const d = new Date(t); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+    const [a, b] = this._fk2Span();
+    const chips = R.filter(([, l]) => l).map(([k, l]) => `<button class="vpill ${f.r === k ? "on" : ""}" data-a="fk2r" data-v="${k}">${esc(l)}</button>`).join("");
+    const own = f.r === "own" ? `<div class="frow fk2own"><label>von <input class="vinp" type="datetime-local" data-a="fk2from" value="${loc(a)}" ${D ? `min="${loc(Date.parse(D.oldest))}"` : ""}></label>
+      <label>bis <input class="vinp" type="datetime-local" data-a="fk2to" value="${loc(b)}"></label><span class="hint">höchstens 30 Tage zurück</span></div>` : "";
+    const head = `<div class="frow fk2range" role="group" aria-label="Zeitraum">${chips}</div>${own}`;
+    if (!D) return `<div class="fk2">${head}<p class="hint">${f.err ? `Funk-Daten konnten nicht geladen werden: ${esc(f.err)}` : "Funk-Daten werden geladen …"}</p></div>`;
+    const ents = D.ents || [];
+    if (!ents.length) return `<div class="fk2">${head}<p class="hint">Noch keine Thermostate in HomeRhythm.</p></div>`;
+    const rows = ents.map((e) => ({ e, s: this._fk2Stats(e, a, b) }));
+    const sum = (k) => rows.reduce((n, x) => n + x.s[k], 0);
+    const cmd = sum("cmd"), ok = sum("ok"), late = sum("late"), lost = sum("lost"), rv = sum("rv"), rvok = sum("rvok");
+    const offs = rows.filter((x) => x.s.off || x.s.offs), offN = sum("off"), offM = Math.round(sum("offs") / 60);
+    const rvBad = rows.filter((x) => x.s.rv > x.s.rvok);
+    const sameDay = new Date(a).toDateString() === new Date(b).toDateString();
+    let txt = `<b>${esc(this._fk2Fmt(a, true))} bis ${esc(this._fk2Fmt(b, !sameDay))}:</b> `;
+    txt += cmd ? `${ok} von ${cmd} Sollwerten kamen rechtzeitig an` : "Keine Sollwerte gesendet";
+    if (late) txt += `, ${late} verspätet`;
+    if (lost) txt += `, <b>${lost} nie</b>`;
+    txt += ". ";
+    if (rv) txt += rvok === rv ? "Alle Raumtemperaturen kamen an. " : `${rv - rvok} von ${rv} Raumtemperaturen fehlten (${esc(rvBad.map((x) => x.e.room).filter((v, i, l) => l.indexOf(v) === i).join(", "))}). `;
+    txt += offs.length ? `Funk weg bei ${offs.length} ${offs.length === 1 ? "Thermostat" : "Thermostaten"}, zusammen ${offM} Min.` : "Kein Gerät war weg.";
+    const calm = rows.filter((x) => x.s.lvl === "ok" || x.s.lvl === "idle").length;
+    const figs = [
+      [cmd ? `${Math.round((100 * ok) / cmd)} %` : "–", "Sollwerte rechtzeitig", lost ? "bad" : late ? "warn" : "ok"],
+      [rv ? `${Math.round((100 * rvok) / rv)} %` : "–", "Raumtemperaturen angekommen", rv && rvok / rv < 0.8 ? "warn" : "ok"],
+      [`${offN}×`, "Funk weg, alle Geräte", offN ? "off" : "ok"],
+      [`${calm} / ${rows.length}`, "Thermostate ohne Auffälligkeit", rows.some((x) => x.s.lvl === "bad") ? "bad" : rows.some((x) => x.s.lvl === "warn") ? "warn" : "ok"],
+    ].map(([n, l, c]) => `<div class="fk2fg ${c}"><b>${esc(n)}</b><small>${esc(l)}</small></div>`).join("");
+    // Grafik
+    const step = this._fk2Step(a, b), a0 = (() => { const d = new Date(a); d.setMinutes(0, 0, 0); if (step > 3600e3) d.setHours(Math.floor(d.getHours() / (step / 3600e3)) * (step / 3600e3)); return d.getTime(); })();
+    const n = Math.max(1, Math.ceil((b - a0) / step));
+    const LBL = { ok: "alles angekommen", warn: "verspätet oder Raumtemperatur fehlte", bad: "Sollwert nie angekommen", off: "Funk weg (nicht erreichbar)", none: "nichts gesendet" };
+    let fig;
+    if (f.v === "A") {
+      const lines = rows.map(({ e }) => {
+        const cells = Array.from({ length: n }, (_, i) => { const c0 = a0 + i * step, st = this._fk2Cell(e, c0, c0 + step);
+          return `<i class="${st}" data-a="fk2sel" data-v="${esc(e.entity_id)}" title="${esc(`${e.room} · ${this._fk2Fmt(c0, true)}–${this._fk2Fmt(c0 + step)}: ${LBL[st]}`)}"></i>`; }).join("");
+        return `<div class="fk2ln ${f.sel === e.entity_id ? "sel" : ""}"><button class="fk2nm" data-a="fk2sel" data-v="${esc(e.entity_id)}"><span class="l">${esc(e.name)}</span><span class="s">${esc(e.room)}</span></button><div class="fk2cells" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${cells}</div></div>`;
+      }).join("");
+      fig = `<div class="fk2a">${lines}<div class="fk2ln ax"><span></span><div class="fk2ax">${this._fk2Ticks(a0, n, step)}</div></div><div class="fk2ov" aria-hidden="true"><span></span><div>${this._fk2MarkLines(a0, a0 + n * step)}</div></div></div>
+        <div class="fk2leg">${["ok", "warn", "bad", "off", "none"].map((k) => `<span><i class="${k}"></i>${LBL[k]}</span>`).join("")}<span><i class="mk"></i>Marke</span></div>`;
+    } else {
+      const cols = Array.from({ length: n }, (_, i) => { const c0 = a0 + i * step, c = { ok: 0, late: 0, lost: 0, rv: 0, rvok: 0, offs: 0 };
+        rows.forEach(({ e }) => { const s = this._fk2Stats(e, c0, c0 + step); for (const k of Object.keys(c)) c[k] += s[k]; }); return { c0, c }; });
+      const max = Math.max(4, ...cols.map(({ c }) => c.ok + c.late + c.lost));
+      const bars = cols.map(({ c0, c }) => {
+        const h = (v) => `${((v / max) * 100).toFixed(1)}%`;
+        const tip = `${this._fk2Fmt(c0, true)}–${this._fk2Fmt(c0 + step)}: ${c.ok} rechtzeitig, ${c.late} verspätet, ${c.lost} nie · Raumtemperatur ${c.rv ? `${Math.round((100 * c.rvok) / c.rv)} %` : "–"}${c.offs ? ` · Funk weg ${Math.round(c.offs / 60)} Min.` : ""}`;
+        return `<div class="fk2col" title="${esc(tip)}"><span class="st"><i class="lost" style="height:${h(c.lost)}"></i><i class="warn" style="height:${h(c.late)}"></i><i class="ok" style="height:${h(c.ok)}"></i></span>${c.rv ? `<s style="bottom:${((c.rvok / c.rv) * 100).toFixed(1)}%"></s>` : ""}<u class="${c.offs ? "on" : ""}"></u></div>`;
+      }).join("");
+      fig = `<div class="fk2b"><div class="fk2y"><span>${max}</span><span>${Math.round(max / 2)}</span><span>0</span></div><div class="fk2plot"><div class="fk2g80"></div><div class="fk2bars" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${bars}</div><div class="fk2pm" aria-hidden="true">${this._fk2MarkLines(a0, a0 + n * step)}</div></div><div class="fk2y r"><span>100 %</span><span>80 %</span><span></span></div></div>
+        <div class="fk2b ax"><span></span><div class="fk2ax">${this._fk2Ticks(a0, n, step)}${this._fk2MarkLines(a0, a0 + n * step)}</div><span></span></div>
+        <div class="fk2leg"><span><i class="ok"></i>Sollwerte rechtzeitig</span><span><i class="warn"></i>verspätet</span><span><i class="bad"></i>nie angekommen</span><span><i class="off"></i>Funk weg</span><span><i class="rvl"></i>Raumtemperaturen angekommen (rechte Skala)</span><span><i class="mk"></i>Marke</span></div>`;
+    }
+    const hours = step / 3600e3;
+    const gtitle = f.v === "A" ? `Funkstreifen je Thermostat · ein Kästchen = ${hours === 24 ? "1 Tag" : `${hours} Std.`}` : `Haus gesamt · eine Säule = ${hours === 24 ? "1 Tag" : `${hours} Std.`}`;
+    // Tabelle
+    const rank = { bad: 0, warn: 1, ok: 2, idle: 3 }, V = { bad: "Problem", warn: "auffällig", ok: "gut", idle: "nichts gesendet" };
+    const now = Date.parse(D.now);
+    const ago = (iso) => { if (!iso) return "–"; const s = (now - Date.parse(iso)) / 1000; return s < 90 ? "gerade eben" : s < 5400 ? `vor ${Math.round(s / 60)} Min.` : esc(this._fk2Fmt(Date.parse(iso), true)); };
+    const trs = rows.slice().sort((x, y) => rank[x.s.lvl] - rank[y.s.lvl] || String(x.e.room).localeCompare(String(y.e.room), "de")).map(({ e, s }) => `<tr class="${f.sel === e.entity_id ? "sel" : ""}" data-a="fk2sel" data-v="${esc(e.entity_id)}" tabindex="0">
+      <td data-l="">${esc(e.name)}<small>${esc(e.room)}${e.fritz ? " · FRITZ!DECT" : ""}</small></td>
+      <td data-l="Urteil"><span class="fk2p ${s.lvl}">${V[s.lvl]}</span></td>
+      <td data-l="Sollwerte angekommen" class="n">${s.cmd ? `${s.ok} von ${s.cmd}` : "–"}<small>${s.cmd ? (s.late || s.lost ? [s.late && `${s.late} verspätet`, s.lost && `${s.lost} nie`].filter(Boolean).join(", ") : "alle rechtzeitig") : "nichts gesendet"}</small></td>
+      <td data-l="Raumtemperatur übermittelt" class="n">${s.rv ? `${s.share} %` : "–"}<small>${s.rv ? `${s.rvok} von ${s.rv}` : e.room_value ? "nichts gesendet" : "kein Raumsensor"}</small></td>
+      <td data-l="Langsamste Übernahme" class="n">${s.cmd ? esc(this._fk2Min(s.dmax)) : "–"}</td>
+      <td data-l="Funk weg" class="n">${s.off || s.offs ? `${s.off}× · ${esc(this._fk2Min(s.offs))}` : "nie"}</td>
+      <td data-l="Zuletzt gehört" class="n">${ago(e.last_seen)}</td></tr>`).join("");
+    // Einzelheiten
+    const selE = (rows.find((x) => x.e.entity_id === f.sel) || rows.slice().sort((x, y) => rank[x.s.lvl] - rank[y.s.lvl])[0]);
+    const evs = (selE.e.ev || []).filter((ev) => Date.parse(ev.s) < b && (ev.e ? Date.parse(ev.e) : now) >= a).slice().reverse().slice(0, 30).map((ev) => {
+      const dur = ev.e ? this._fk2Min((Date.parse(ev.e) - Date.parse(ev.s)) / 1000) : "";
+      const w = { late: `${ev.want || "Sollwert"} erst nach ${dur} übernommen`, lost: `${ev.want || "Sollwert"} nie übernommen${ev.why ? ` (${ev.why})` : ""}`, hang: `${ev.want || "Sollwert"} gesendet – noch nicht übernommen`,
+        off: ev.e ? `Funk weg, ${dur}` : "Funk weg – dauert an", rv: `${ev.n || 1}× Raumtemperatur nicht bestätigt`, old: `alter Befehl ${ev.want || ""} kam verspätet an` }[ev.k];
+      return w ? `<li><span class="t">${esc(this._fk2Fmt(Date.parse(ev.s), true))}</span><span>${esc(w)}</span></li>` : "";
+    }).join("");
+    const ss = selE.s;
+    const sentence = !ss.cmd && !ss.rv ? "Im Zeitraum hat HomeRhythm nichts an dieses Thermostat geschickt." :
+      `${ss.cmd ? `Von ${ss.cmd} Sollwerten kamen ${ss.ok} rechtzeitig an` : "Keine Sollwerte"}${ss.rv ? `, von ${ss.rv} Raumtemperaturen ${ss.rvok}` : ""}. ${ss.off || ss.offs ? `Funk ${ss.off}× weg, zusammen ${this._fk2Min(ss.offs)}`.replace(/\.?$/, ".") : "Funk war nie weg."}`;
+    const detail = `<div class="v2box fk2det"><h3>${esc(selE.e.name)}</h3><p>${esc(sentence)}</p>
+      <p class="hint">Zeile oder Streifen antippen, um ein anderes Thermostat zu sehen. Einzelne Ereignisse gibt es für die letzten 7 Tage.${selE.e.fritz ? " FRITZ!DECT meldet sich nur alle paar Minuten – bis 20 Min. Verzögerung sind dort normal." : ""}</p>
+      ${evs ? `<ul class="fk2ev">${evs}</ul>` : `<p class="hint">Keine Aussetzer im Zeitraum.</p>`}
+      <div class="frow" style="margin-top:8px"><button class="vbtn" data-a="radio" data-v="${esc(selE.e.entity_id)}">Fenster „Funk“ ›</button><button class="vbtn" data-a="more" data-v="${esc(selE.e.entity_id)}">Thermostat öffnen</button></div></div>`;
+    // Marken
+    const mk = marks.slice().reverse().map((m) => `<span class="fk2mkc"><button class="vpill ${f.r === "mark" && cur && cur.id === m.id ? "on" : ""}" data-a="fk2mark" data-v="${esc(m.id)}">${esc(this._fk2Fmt(Date.parse(m.at), true))} · ${esc(m.name)}</button>${this._admin ? `<button class="fk2x" data-a="fk2del" data-v="${esc(m.id)}" aria-label="Marke ${esc(m.name)} löschen" title="Marke löschen">✕</button>` : ""}</span>`).join("");
+    const addForm = !this._admin ? "" : f.add ? `<div class="frow fk2add"><input class="vinp" data-a="fk2name" maxlength="40" placeholder="z. B. Stick gewechselt" value="${esc(f.name || "")}" aria-label="Name der Marke">
+        <label>Zeitpunkt <input class="vinp" type="datetime-local" data-a="fk2at" value="${loc(f.at0 || now)}" max="${loc(now)}"></label>
+        <button class="vbtn on" data-a="fk2save">Marke setzen</button><button class="vbtn" data-a="fk2cancel">Abbrechen</button>${f.merr ? `<span class="fk2err">${esc(f.merr)}</span>` : ""}</div>`
+      : `<button class="vbtn" data-a="fk2add">Marke setzen …</button>`;
+    const legacy = this._data.radio_reset ? `<p class="hint">In UI v1 ist „Zählung neu beginnen“ seit ${esc(this._fk2Fmt(Date.parse(this._data.radio_reset), true))} gesetzt. Das wirkt nur auf das gelbe Zeichen; hier zählt der gewählte Zeitraum.</p>` : "";
+    return `<div class="fk2">
+      <div class="v2box">${head}<p class="fk2verdict">${txt}</p><div class="fk2figs">${figs}</div>${f.loading ? `<p class="hint">aktualisiert …</p>` : ""}</div>
+      <div class="v2box"><div class="frow"><h3 style="margin:0">${esc(gtitle)}</h3><span class="sp"></span><span class="vseg" role="group" aria-label="Darstellung"><button class="${f.v === "A" ? "on" : ""}" data-a="fk2v" data-v="A">Streifen je Thermostat</button><button class="${f.v === "B" ? "on" : ""}" data-a="fk2v" data-v="B">Säulen gesamt</button></span></div>${fig}</div>
+      <div class="v2box"><h3>Alle Thermostate im Zeitraum</h3><div class="fk2scroll"><table class="fk2t"><thead><tr><th>Thermostat</th><th>Urteil</th><th class="n">Sollwerte angekommen</th><th class="n">Raumtemperatur übermittelt</th><th class="n">Langsamste Übernahme</th><th class="n">Funk weg</th><th class="n">Zuletzt gehört</th></tr></thead><tbody>${trs}</tbody></table></div>
+        <details class="fk2help"><summary>Was bedeuten die Spalten?</summary><dl>
+          <dt>Urteil</dt><dd>Gut, auffällig oder Problem. Auffällig: ein Sollwert kam zu spät, das Gerät war 3× oder öfter weg, oder weniger als 80 % der Raumtemperaturen kamen an (ab 5 gesendeten). Problem: ein Sollwert kam nie an oder hängt gerade.</dd>
+          <dt>Sollwerte angekommen</dt><dd>HomeRhythm schickt bei jedem Planwechsel eine Solltemperatur oder einen Modus. Gezählt wird, wie viele das Thermostat rechtzeitig übernommen hat (Zigbee 5 Min., FRITZ!DECT 20 Min.).</dd>
+          <dt>Raumtemperatur übermittelt</dt><dd>Nur bei Räumen, in denen HomeRhythm die Temperatur des Raumsensors an das Thermostat schickt („Thermostat direkt“). Anteil, den das Thermostat bestätigt hat. Fehlt einmal einer, regelt das Thermostat kurz mit dem eigenen Fühler – meist harmlos.</dd>
+          <dt>Langsamste Übernahme</dt><dd>Wie lange der langsamste Sollwert im Zeitraum bis zum Thermostat gebraucht hat.</dd>
+          <dt>Funk weg</dt><dd>Wie oft Home Assistant das Gerät als „nicht erreichbar“ führte, und wie lange zusammen. Umbauten im Zeitraum zählen mit.</dd>
+          <dt>Zuletzt gehört</dt><dd>Letzte Meldung des Geräts. Batterie-Thermostate melden sich oft nur alle 10–60 Minuten.</dd>
+          <dt>nichts gesendet</dt><dd>Im Zeitraum gab es für dieses Thermostat keinen Planwechsel – also nichts zu messen. Kein Fehler.</dd>
+        </dl><p class="hint">Gezählt wird nur, was HomeRhythm selbst sendet. Stunden werden 30 Tage aufbewahrt, einzelne Ereignisse 7 Tage.</p></details></div>
+      ${detail}
+      <div class="v2box"><h3>Marken</h3><p class="hint">Eine Marke ist ein benannter Zeitpunkt, z. B. „Stick gewechselt“. In der Grafik steht dort eine blaue Linie, „seit Marke“ zeigt nur die Zeit danach. Es wird nichts gelöscht. Die neueste Marke setzt auch die 24-h-Wertung für das gelbe Zeichen neu an.</p>
+        <div class="frow">${mk || `<span class="hint">Noch keine Marke.</span>`}</div><div style="margin-top:8px">${addForm}</div>${legacy}</div>
+    </div>`;
+  },
+  async _fk2Click(a, v) {
+    const f = this._fk2();
+    switch (a) {
+      case "fk2r": f.r = v; if (v === "own" && !f.from) { const [x, y] = this._fk2Span(); f.from = x; f.to = y; } this._fk2Load(true); this._render(); return true;
+      case "fk2v": f.v = v; this._setPref("fk2View", v); this._render(); return true;
+      case "fk2sel": f.sel = v; this._render(); return true;
+      case "fk2mark": f.r = "mark"; f.mark = v; this._fk2Load(true); this._render(); return true;
+      case "fk2add": f.add = true; f.name = ""; f.merr = ""; f.at0 = null; this._render(); return true;
+      case "fk2cancel": f.add = false; this._render(); return true;
+      case "fk2save": {
+        const inp = this.shadowRoot.querySelector('[data-a="fk2name"]'), atI = this.shadowRoot.querySelector('[data-a="fk2at"]');
+        if (inp) f.name = inp.value;
+        if (atI && !isNaN(Date.parse(atI.value))) f.at0 = Date.parse(atI.value);
+        const name = (f.name || "").trim();
+        if (!name) { f.merr = "Bitte einen Namen eingeben."; this._render(); return true; }
+        try {
+          const r = await this._ws({ type: "home_rhythm/radio/mark", do: "add", name, at: f.at0 ? new Date(f.at0).toISOString() : null });
+          f.add = false; f.merr = ""; f.r = "mark"; f.mark = r.mark && r.mark.id;
+          if (f.data) f.data.marks = r.marks || f.data.marks;
+        } catch (e) { f.merr = (e && e.message) || "Speichern fehlgeschlagen"; }
+        this._fk2Load(true); this._render(); return true;
+      }
+      case "fk2del": {
+        const m = this._fk2Marks().find((x) => x.id === v);
+        if (!m || !confirm(`Marke „${m.name}“ löschen? Die Zählung bleibt erhalten.`)) return true;
+        try { const r = await this._ws({ type: "home_rhythm/radio/mark", do: "delete", mark: v }); if (f.data) f.data.marks = r.marks || []; } catch (e) { alert((e && e.message) || e); }
+        if (f.mark === v) { f.mark = null; }
+        this._fk2Load(true); this._render(); return true;
+      }
+      default: return false;
+    }
+  },
+  _fk2Change(a, t) {
+    const f = this._fk2();
+    if (a === "fk2from" || a === "fk2to") {
+      const x = Date.parse(t.value);
+      if (!isNaN(x)) { f[a === "fk2from" ? "from" : "to"] = x; if (!f.to || !f.from || f.to > f.from) { this._fk2Load(true); this._render(); } }
+      return true;
+    }
+    if (a === "fk2name") { f.name = t.value; return true; }
+    if (a === "fk2at") { const x = Date.parse(t.value); f.at0 = isNaN(x) ? null : x; return true; }
+    return false;
+  },
+
   // ---------------------------------------------------------------- Klicks
   /** true = erledigt. Wird von _onClick der Karte zuerst gefragt, wenn UI v2 aktiv ist. */
   async _v2Click(a, v, t, e) {
     if (this._uiVersion() === "v3" && await this._v3Click(a, v, t, e)) return true;  // 0.12.0
     const st = this._v2State();
+    if (String(a).startsWith("fk2")) return this._fk2Click(a, v);  // 0.12.5 Funk
     switch (a) {
       case "v2tab": if ((v !== "rooms" && !this._v2Leave()) || (v !== "flows" && !this._v2FLeave())) return true; if (v === "flows") st.flow = null; st.tab = v; st.mel = false; this._render(); return true;
       case "v2flow":
