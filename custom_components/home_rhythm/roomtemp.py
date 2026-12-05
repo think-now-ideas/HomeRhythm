@@ -29,9 +29,16 @@ CORRECTIONS = ("none", "fixed", "observe")
 # Deshalb zählt ein Sensor erst nach langer Funkstille nicht mehr (oder sofort, wenn er „nicht verfügbar“ ist).
 STALE_AFTER = timedelta(hours=12)
 STUCK_AFTER = timedelta(hours=3)  # gleicher Wert so lange, während geheizt wird → nur Hinweis
-PUSH_EVERY = timedelta(minutes=10)  # spätestens so oft an das Thermostat senden
+PUSH_EVERY = timedelta(minutes=30)  # spätestens so oft an das Thermostat senden (0.12.6: 30 statt 10 – schont den Funk; Sonoff verwirft den Wert erst nach 2 Std.)
 PUSH_MIN_DELTA = 0.1  # °C – kleinere Änderungen nicht sofort senden
 REMOTE_RETRY = timedelta(hours=1)  # „remote“ höchstens so oft erneut einstellen
+# 0.12.6: Thermostat regelt nach dem eigenen Fühler, obwohl HA „extern“ zeigt (z. B. Sonoff nach 2 Std. ohne
+# neuen Raumwert, nach Batteriewechsel oder Neuanmeldung). Erkannt am gemeldeten Ist-Wert des Thermostats.
+OWN_DELTA = 1.0  # °C Abstand Thermostat-Ist ↔ Raumwert, ab dem das Thermostat als „misst selbst“ gilt
+OWN_AFTER = timedelta(minutes=10)  # so lange muss der Abstand bestehen
+OWN_RETRY = timedelta(minutes=15)  # so oft höchstens zurückstellen
+MIRROR_DELTA = 0.3  # °C: so nah = Thermostat zeigt den Raumwert an (spiegelt ihn)
+MIRROR_MAKERS = ("sonoff",)  # Hersteller, deren Thermostate den externen Wert als Ist melden
 CLOSED_FOR = timedelta(minutes=60)  # Ventil so lange zu, bevor eine Beobachtung zählt
 SAMPLE_EVERY = timedelta(minutes=10)
 MAX_SAMPLES = 3000  # je Raum (≈ 3 Wochen bei 1 Messung / 10 min)
@@ -40,6 +47,7 @@ MAX_CORRECTION = 5.0
 
 REMOTE_OPTION = "remote_temperature"
 OFFLINE_OPTION = "remote_source_offline"
+LOCAL_OPTION = "local_temperature"
 
 
 # --------------------------------------------------------------------------- Einstellungen
@@ -224,6 +232,21 @@ def push_due(last: dict[str, Any] | None, value: float, now: datetime) -> bool:
     if abs(float(last.get("value", -999)) - value) >= PUSH_MIN_DELTA:
         return True
     return now - last["at"] >= PUSH_EVERY
+
+
+def own_sensor(current: float | None, room_value: float, select_state: str | None, mirrors: bool) -> bool:
+    """Regelt das Thermostat nach seinem eigenen Fühler statt nach dem Raumwert? (0.12.6)
+
+    - meldet es selbst „Raumwert fehlt“ (remote_source_offline) → ja
+    - steht es auf dem eigenen Fühler (local_temperature) → ja
+    - zeigt es als Ist sonst den Raumwert (spiegelt ihn), weicht aber um ≥ OWN_DELTA ab → ja
+    Thermostate, die nie den Raumwert als Ist zeigen, werden nur über die Auswahl erkannt (nie falscher Alarm).
+    """
+    if select_state in (OFFLINE_OPTION, LOCAL_OPTION):
+        return True
+    if not mirrors or current is None:
+        return False
+    return abs(current - room_value) >= OWN_DELTA
 
 
 # --------------------------------------------------------------------------- Beobachten (Fritz)

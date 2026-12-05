@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.12.6
+- **Thermostat regelt nach dem eigenen Fühler, obwohl „extern“ eingestellt ist – wird jetzt erkannt und behoben** (Thermostat direkt mit Raumsensor). Typischer Fall: Ein Thermostat fällt auf seinen Fühler am Heizkörper zurück (z. B. 23,6 ° statt Raumwert 19,9 °), Zigbee2MQTT zeigt weiter „remote_temperature“ – das Ventil bleibt zu, der Raum kalt, obwohl HomeRhythm den Raumwert regelmäßig sendet. Den Wert erneut zu senden reicht dann nicht; die Quelle muss neu gesetzt werden.
+  - Maßgeblich ist jetzt, was das Thermostat als **Ist** meldet, nicht die Anzeige der Quelle: weicht es ≥ 1 °C vom Raumwert ab (10 Min. lang), stellt HomeRhythm die Quelle erneut auf „extern“ (auch wenn HA das schon anzeigt) und sendet den Raumwert sofort; höchstens alle 15 Min.
+  - Meldet das Thermostat selbst „Raumwert fehlt“ (`remote_source_offline`) oder steht es auf `local_temperature`, sofort.
+  - Gewertet wird die Abweichung nur bei Thermostaten, die den Raumwert als Ist anzeigen: Sonoff von vornherein, andere, sobald sie es einmal getan haben (kein Fehlalarm bei Geräten, die immer ihren eigenen Fühler anzeigen).
+  - Anzeige: rotes Etikett **„misst selbst“** am Raum (UI v2/v3) und unter „Meldungen → Jetzt handeln“, ⚠ in UI v1, Hinweis in der Raumtemperatur-Prüfung mit Anzahl der Zurückstellungen in 24 Std.; Eintrag im HA-Protokoll einmal je Vorfall.
+- **Unveränderter Raumwert wird alle 30 statt alle 10 Min. erneut gesendet** – schont Funk und Batterie (ein Befehl brauchte bei schwachem Empfang bis zu 5 Anläufe). Sonoff verwirft den Wert erst nach 2 Std.; Änderungen ab 0,1 °C gehen weiterhin sofort raus.
+- Raumwert wird auch gesendet, wenn der Eingang am Thermostat „unbekannt“ ist (z. B. nach Neustart von Zigbee2MQTT) – bisher blieb er dann ungesendet.
+
 ## 0.12.5 – Funk: Zeitraum wählbar, Grafik, Werte in Worten, Marken
 - **Reiter „Funk“ neu (UI v2 und v3, Einrichtung → Geräte & Funk):**
   - **Zeitraum wählbar:** seit Marke · heute · 24 Std. · 3 Tage · 7 Tage · 30 Tage · eigener (von/bis). Alle Zahlen, Grafik und Tabelle richten sich danach.

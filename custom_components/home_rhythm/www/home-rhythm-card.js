@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.12.5";
+  const VERSION = "0.12.6";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -1316,6 +1316,7 @@
       if (!r.enabled) return "pausiert – HomeRhythm steuert nicht";
       if (c.state === "unavailable" || c.state === "unknown" || c.some_unavailable) return "Thermostat nicht erreichbar";
       if (this._stuck(r).length) return this._stuckWhy(r);
+      { const o = (r.climates || []).find((t) => t.own && t.own.active); if (o) return `${o.name} regelt nach dem eigenen Fühler statt nach dem Raumwert – wird zurückgestellt`; }  // 0.12.6
       if (this._radioYellow(r).length) { const y = this._radioYellow(r)[0]; return `Funk auffällig: ${y.name} – ${(y.radio.why || [])[0] || ""}`; }
       if ((r.hints || []).length) return "wird auch von anderer Stelle gesteuert";
       if (r.kind_hint) return "Art passt nicht zu den Thermostaten";
@@ -1546,6 +1547,7 @@
       if (!room.enabled) return true;
       if (c.state === "unavailable" || c.state === "unknown" || c.some_unavailable) return true;
       if (this._stuck(room).length || this._radioYellow(room).length) return true;
+      if ((room.climates || []).some((t) => t.own && t.own.active)) return true;  // 0.12.6: misst selbst
       if (r.rule === "man" || room.manual || (room.hints || []).length || room.kind_hint) return true;
       if ((room.devices || []).some((x) => x.battery_low || !x.available)) return true;
       return this._mismatch(room);

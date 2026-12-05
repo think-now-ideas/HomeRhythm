@@ -169,6 +169,11 @@ class HomeRhythmController:
         self.observations: dict[str, list[dict[str, Any]]] = {}
         self._pushed: dict[str, dict[str, Any]] = {}
         self._remote_tried: dict[str, datetime] = {}
+        # 0.12.6: Thermostat regelt nach eigenem Fühler, obwohl „extern“ eingestellt ist → erkennen und zurückstellen
+        self._own_since: dict[str, datetime] = {}  # seit wann erkannt
+        self._own_fixes: dict[str, list[datetime]] = {}  # Zurückstellungen (24 h)
+        self._own_seen: dict[str, dict[str, Any]] = {}  # zuletzt gesehen: Ist des Thermostats, Raumwert
+        self._mirrors: set[str] = set()  # Thermostate, die den Raumwert als Ist melden (gelernt oder Hersteller)
         self._closed_since: dict[str, datetime] = {}
         # 0.9.6 Bedienteile und Ventil-Zustand
         self.controls = CT.ControlManager(self)
@@ -2419,6 +2424,7 @@ class HomeRhythmController:
                         "not_taken": self.stuck_info(room_id, eid),
                         "radio": None if g else self.radio_info(room_id, eid),
                         "auto": None if g else self.auto_info(eid),  # 0.10.0
+                        "own": None if g else self.own_info(eid),  # 0.12.6: regelt nach eigenem Fühler
                         "gone": g,
                     }
                 )
@@ -2743,7 +2749,14 @@ class HomeRhythmController:
                                      "value": last["value"] if last else None, "at": last["at"].isoformat() if last else None})
                 if not num:
                     checks.append(f"{self._name(eid)}: kein Eingang für externe Temperatur gefunden – Raumwert kann nicht gesendet werden.")
-                if sel_state == RT.OFFLINE_OPTION:
+                own = self.own_info(eid)
+                if own and own["active"]:
+                    cur = own.get("current")
+                    checks.append(f"{self._name(eid)} regelt nach dem eigenen Fühler am Heizkörper"
+                                  + (f" ({str(cur).replace('.', ',')} °)" if cur is not None else "")
+                                  + " statt nach dem Raumwert – HomeRhythm stellt es zurück"
+                                  + (f" (in 24 Std. {own['fixes']}×)" if own["fixes"] else "") + ".")
+                elif sel_state == RT.OFFLINE_OPTION:
                     checks.append(f"{self._name(eid)} ist auf seinen eigenen Fühler zurückgefallen (Raumwert kam nicht an).")
                 cst = self.hass.states.get(eid)
                 if cst and cst.state == "auto":
@@ -2772,7 +2785,9 @@ class HomeRhythmController:
             return
         value = round(value, 1)
         nst = self.hass.states.get(num)
-        if nst is None or nst.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        # 0.12.6: „unbekannt“ (z. B. nach Neustart von Z2M, bevor je ein Wert geschrieben wurde) ist kein Grund, nicht
+        # zu senden – sonst bliebe der Eingang für immer unbekannt und das Thermostat auf dem eigenen Fühler.
+        if nst is None or nst.state == STATE_UNAVAILABLE:
             return
         # 0.9.17: ist der zuletzt gesendete Raumwert angekommen? (Zigbee2MQTT meldet ihn nach dem Setzen zurück)
         self.radio.rv_check(entity_id, _num(nst.state), dt_util.utcnow())
@@ -2781,7 +2796,18 @@ class HomeRhythmController:
             value = max(value, lo)
         if hi is not None:
             value = min(value, hi)
-        if RT.push_due(self._pushed.get(entity_id), value, now):
+        sst = self.hass.states.get(sel) if sel else None
+        sel_state = sst.state if sst else None
+        can_remote = bool(sst) and RT.REMOTE_OPTION in (sst.attributes.get("options") or [])
+        fix = self._own_check(entity_id, value, sel_state, now)
+        if fix and can_remote:
+            # Erst die Quelle zurück auf „extern“ (auch wenn HA das schon anzeigt – das Gerät steht anders), dann den Wert.
+            try:
+                await self.hass.services.async_call("select", "select_option", {"entity_id": sel, "option": RT.REMOTE_OPTION}, blocking=False, context=Context())
+                self._remote_tried[entity_id] = now
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("HomeRhythm: %s nicht auf externe Temperatur gestellt: %s", sel, err)
+        if fix or RT.push_due(self._pushed.get(entity_id), value, now):
             try:
                 await self.hass.services.async_call("number", "set_value", {"entity_id": num, "value": value}, blocking=False, context=Context())
                 self._pushed[entity_id] = {"value": value, "at": now}
@@ -2791,7 +2817,9 @@ class HomeRhythmController:
                     self.radio.rv_sent(entity_id, num, value, dt_util.utcnow())
             except Exception as err:  # noqa: BLE001 – Senden darf die Regelung nie stören
                 _LOGGER.warning("HomeRhythm: Raumwert an %s nicht gesendet: %s", num, err)
-        if sel and (sst := self.hass.states.get(sel)) and sst.state != RT.REMOTE_OPTION and RT.REMOTE_OPTION in (sst.attributes.get("options") or []):
+        if fix:
+            return
+        if sst and sel_state != RT.REMOTE_OPTION and can_remote:
             tried = self._remote_tried.get(entity_id)
             if tried is None or now - tried >= RT.REMOTE_RETRY:
                 self._remote_tried[entity_id] = now
@@ -2799,6 +2827,68 @@ class HomeRhythmController:
                     await self.hass.services.async_call("select", "select_option", {"entity_id": sel, "option": RT.REMOTE_OPTION}, blocking=False, context=Context())
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.warning("HomeRhythm: %s nicht auf externe Temperatur gestellt: %s", sel, err)
+
+    def _mirroring(self, entity_id: str) -> bool:
+        """Meldet dieses Thermostat den empfangenen Raumwert als Ist? Gelernt oder bekannt vom Hersteller (0.12.6)."""
+        if entity_id in self._mirrors:
+            return True
+        try:
+            entry = er.async_get(self.hass).async_get(entity_id)
+            dev = dr.async_get(self.hass).async_get(entry.device_id) if entry and entry.device_id else None
+            maker = (dev.manufacturer or "").lower() if dev else ""
+        except Exception:  # noqa: BLE001
+            maker = ""
+        if any(m in maker for m in RT.MIRROR_MAKERS):
+            self._mirrors.add(entity_id)
+            return True
+        return False
+
+    def _own_check(self, entity_id: str, value: float, sel_state: str | None, now: datetime) -> bool:
+        """0.12.6: Regelt das Thermostat nach seinem eigenen Fühler? True = jetzt zurückstellen (Quelle + Wert senden).
+
+        Typischer Fall: Thermostat fällt auf den Fühler am Heizkörper zurück (z. B. nach 2 Std. ohne neuen Wert, nach
+        Batteriewechsel oder Neuanmeldung), Zigbee2MQTT zeigt weiter „extern“ – das Ventil bleibt zu, der Raum kalt.
+        Deshalb zählt nicht die Anzeige, sondern was das Thermostat als Ist meldet. Nur den Wert erneut senden holt es
+        nicht zurück; die Quelle muss neu gesetzt werden.
+        """
+        cst = self.hass.states.get(entity_id)
+        if cst is None or cst.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, "off"):
+            self._own_since.pop(entity_id, None)
+            return False
+        cur = _num(cst.attributes.get("current_temperature"))
+        if cur is not None and sel_state == RT.REMOTE_OPTION and abs(cur - value) <= RT.MIRROR_DELTA:
+            self._mirrors.add(entity_id)  # zeigt den Raumwert an → später erkennbar, wenn es abweicht
+        self._own_seen[entity_id] = {"current": cur, "room": value}
+        if not RT.own_sensor(cur, value, sel_state, self._mirroring(entity_id)):
+            if entity_id in self._own_since:
+                _LOGGER.info("HomeRhythm: %s regelt wieder nach dem Raumwert", entity_id)
+            self._own_since.pop(entity_id, None)
+            return False
+        since = self._own_since.setdefault(entity_id, now)
+        if sel_state != RT.OFFLINE_OPTION and now - since < RT.OWN_AFTER:
+            return False  # kurz abwarten: gerade gesendeter Wert ist evtl. noch unterwegs
+        fixes = [t for t in self._own_fixes.get(entity_id, []) if now - t < timedelta(hours=24)]
+        if fixes and now - fixes[-1] < RT.OWN_RETRY:
+            self._own_fixes[entity_id] = fixes
+            return False
+        if not any(t >= since for t in fixes):  # einmal je Vorfall ins Protokoll
+            _LOGGER.warning("HomeRhythm: %s regelt nach dem eigenen Fühler (%s °C) statt nach dem Raumwert (%s °C) – "
+                            "stelle auf externe Temperatur zurück und sende den Raumwert neu", entity_id, cur, value)
+        fixes.append(now)
+        self._own_fixes[entity_id] = fixes
+        return True
+
+    def own_info(self, entity_id: str) -> dict[str, Any] | None:
+        """Für die Karte (0.12.6): regelt gerade nach eigenem Fühler? Wie oft in 24 Std. zurückgestellt?"""
+        now = dt_util.utcnow()
+        since = self._own_since.get(entity_id)
+        fixes = [t for t in self._own_fixes.get(entity_id, []) if now - t < timedelta(hours=24)]
+        if since is None and not fixes:
+            return None
+        seen = self._own_seen.get(entity_id) or {}
+        return {"active": bool(since and now - since >= RT.OWN_AFTER), "since": since.isoformat() if since else None,
+                "fixes": len(fixes), "last_fix": fixes[-1].isoformat() if fixes else None,
+                "current": seen.get("current"), "room": seen.get("room")}
 
     def _observe(self, room_id: str, room: dict[str, Any], now: datetime) -> None:
         reading = self.room_reading(room, now)

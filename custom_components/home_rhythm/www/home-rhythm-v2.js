@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.12.5";
+export const V2_VERSION = "0.12.6";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -313,6 +313,7 @@ const M = {
     if (!r.enabled) return ["g", "pausiert", "HomeRhythm steuert diesen Raum nicht"];
     if (this._stuck(r).length) return ["r", "übernimmt nicht", this._stuckWhy(r)];
     if (c.state === "unavailable" || c.some_unavailable) return ["r", "nicht erreichbar", "Thermostat nicht erreichbar"];
+    if (this._ownSensor(r).length) return ["r", "misst selbst", this._ownWhy(r)];
     if (this._radioYellow(r).length) return ["o", "Funk", this._attentionWhy(r)];
     if ((r.hints || []).length) return ["o", "fremd gesteuert", (r.hints[0] || {}).text || ""];
     if (r.kind_hint) return ["o", "Art passt nicht", "Art passt nicht zu den Thermostaten"];
@@ -321,11 +322,24 @@ const M = {
     return null;
   },
 
+  /** 0.12.6: Thermostate, die nach ihrem eigenen Fühler regeln statt nach dem Raumwert. */
+  _ownSensor(r) {
+    return (r.climates || []).filter((c) => c.own && c.own.active);
+  },
+
+  _ownWhy(r) {
+    return this._ownSensor(r).map((c) => {
+      const o = c.own;
+      return `${c.name} regelt nach dem eigenen Fühler am Heizkörper${o.current != null ? ` (${num(o.current)} °)` : ""} statt nach dem Raumwert${o.room != null ? ` (${num(o.room)} °)` : ""} – das Ventil bleibt dann oft zu. HomeRhythm stellt es zurück${o.fixes ? ` (in 24 Std. ${o.fixes}×)` : ""}; bleibt es dabei, Funk und Batterie prüfen.`;
+    }).join(" ");
+  },
+
   /** Alle Meldungen, gruppiert: act = jetzt handeln, look = ansehen, tidy = aufräumen. */
   _v2Messages() {
     const d = this._data, out = { act: [], look: [], tidy: [] };
     for (const r of d.rooms) {
       if (this._stuck(r).length) out.act.push({ c: "r", t: "übernimmt nicht", n: r.name, d: this._stuckWhy(r), a: ["v2room", r.id] });
+      if (this._ownSensor(r).length) out.act.push({ c: "r", t: "misst selbst", n: r.name, d: this._ownWhy(r), a: ["v2room", r.id] });
       else if (this._radioYellow(r).length) out.look.push({ c: "o", t: "Funk", n: r.name, d: this._attentionWhy(r), a: ["v2room", r.id] });
       for (const h of r.hints || []) out.look.push({ c: "o", t: "fremd", n: r.name, d: h.text, a: ["v2room", r.id] });
       // 0.10.2: lange Hand-Änderung über dem Plan, regelmäßiges Drehen von Hand (nur Tipp)
