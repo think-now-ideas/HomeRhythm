@@ -31,9 +31,10 @@ async def test_room_cards_v2_and_v1(state, server):
         knopf2, knopf1, std2, std1, comp2 = html
         assert 'class="kn ' in knopf2 and "→" in knopf2 and 'data-a="knav"' in knopf2   # gleiche Form, v2-Zeile
         assert 'class="kn ' in knopf1 and "k2tag" not in knopf1                          # bisheriger Knopf
-        assert 'class="v2 rc2 standard"' in std2 and 'class="mini"' in std2 and 'data-a="knav"' in std2 and 'data-a="rcstep"' in std2
-        assert 'class="rc rcs"' in std1 and "v2 rc2" not in std1
-        assert 'class="v2 rc2 compact"' in comp2 and 'class="mini"' not in comp2
+        # seit 0.14.0 im Aussehen von UI v3 (Ist | Soll, Stufe, −/+, Schnellwahl, „Gilt bis …“)
+        assert 'class="v3 fc fc-standard"' in std2 and 'data-a="knav"' in std2 and 'data-a="rcstep"' in std2 and "Gilt bis …" in std2 and ">Ist<" in std2
+        assert 'class="rc rcs"' in std1 and "fc-standard" not in std1
+        assert 'class="v3 fc fc-compact"' in comp2 and 'data-a="rcstep"' not in comp2 and ">Soll<" in comp2
         assert not pg.errors, pg.errors
     finally:
         await _close(pg)

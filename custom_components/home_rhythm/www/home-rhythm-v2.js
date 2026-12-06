@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.13.2";
+export const V2_VERSION = "0.14.0";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -228,6 +228,8 @@ const when = (iso, nowIso) => {
   const day = dd === 0 ? "heute" : dd === -1 ? "gestern" : dd === 1 ? "morgen" : t.toLocaleDateString("de-DE", { weekday: "short" });
   return `${day} ${hm(iso)}`;
 };
+/** 0.14.0: Uhrzeit, bei anderem Tag mit Tag („morgen 07:00“). */
+const hmDay = (iso, nowIso) => { if (!iso) return ""; const t = new Date(iso), n = new Date(nowIso || Date.now()); return t.toDateString() === n.toDateString() ? hm(iso) : when(iso, nowIso); };
 const num0 = (v) => v == null || isNaN(v) ? "–" : Number(v).toLocaleString("de-DE", { maximumFractionDigits: 2 });
 const minHm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -301,6 +303,47 @@ const CSS3 = `
   .v3 .v3sidec{display:flex;justify-content:center;align-items:flex-start;padding-top:12px}
   .v3 .v3sideb{writing-mode:vertical-rl;border:1px solid var(--v2line);background:var(--card-background-color,#fff);color:var(--primary-color);border-radius:10px;padding:12px 6px;min-height:120px;font:inherit;font-size:14px;cursor:pointer}
   @media (max-width:900px){.v3 .ovgrid.col{grid-template-columns:1fr} .v3 .v3sidec{padding-top:0} .v3 .v3sideb{writing-mode:horizontal-tb;min-height:40px;width:100%}}
+`;
+/** 0.14.0: Ablauf-Karte fürs Dashboard – eigene Klassen (fc…), richtet sich nach der Breite der Karte. */
+const FCSS = `
+  .fc{container-type:inline-size} .fc .fcttl{font-weight:600;font-size:16px;padding:0 0 6px}
+  .fc .fcerr{color:var(--v2err);font-size:13px;padding:4px 0}
+  .fc .fcoff{opacity:.55}
+  .fc .fcrow{display:grid;grid-template-columns:40px minmax(0,1fr) 64px 56px minmax(0,1.5fr);gap:4px 10px;align-items:center;padding:6px 0;cursor:pointer}
+  .fc .fcrow+.fcrow,.fc .fcstd+.fcstd,.fc .fctab+.fctab{border-top:1px solid var(--v2line);margin-top:4px;padding-top:8px}
+  .fc .fcnm{display:flex;flex-direction:column;min-width:0}.fc .fcnm b{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fc .fcnm small{font-size:12px;color:var(--v2sub)}
+  .fc .fcnum{display:flex;flex-direction:column;align-items:flex-end;font-weight:500;white-space:nowrap}.fc .fcnum small{font-size:11px;color:var(--v2sub);font-weight:400}
+  .fc .fcnum.v3ist-h b{color:#e8772e} .fc .fcnum.v3ist-a b{color:#7b61c9}
+  .fc .fcfx{display:flex;flex-direction:column;gap:3px;min-width:0}.fc .fcfx small{font-size:12px;color:var(--v2sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fc .fcin{padding:4px 0 6px 50px}
+  .fc .fcacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .fc .fcb{font:inherit;font-size:14px;border:1px solid var(--v2line);background:var(--card-background-color);color:var(--primary-text-color);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer}
+  .fc .fcb.pri{background:var(--primary-color);border-color:var(--primary-color);color:#fff}.fc .fcb.on{border-color:var(--primary-color);color:var(--primary-color)}
+  .fc .fckg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}.fc .fckg .fckn{border:1px solid var(--v2line);border-radius:12px;min-height:56px}
+  .fc .fckn .v3fi{width:36px;height:36px;font-size:19px}
+  .fc .fckn .v3dv{font-weight:600}
+  .fc .fctab{display:flex;flex-direction:column;gap:8px}
+  .fc .fcth{display:flex;align-items:center;gap:10px}.fc .fcth b{font-size:20px;font-weight:500}.fc .fcth .v3fi{width:52px;height:52px;font-size:28px}
+  .fc .fcbig{display:flex;justify-content:center;gap:40px;padding:6px 0}.fc .fcbig .fcnum{align-items:center}.fc .fcbig .fcnum b{font-size:40px;line-height:1.1}.fc .fcbig .fcnum small{font-size:13px}
+  .fc .fcline{text-align:center;font-size:14px;color:var(--v2sub)}
+  .fc-tablet .fcacts{justify-content:center}.fc-tablet .fcb{font-size:16px;min-height:52px;padding:10px 16px}
+  .fc .fcday small{font-size:12px;color:var(--v2sub)} .fc .fcday .mbar{height:12px;margin-top:4px}
+  .fc .mbar{position:relative;display:block;height:8px;border-radius:4px}.fc .mbar i{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--error-color,#d93025)}
+  .fc .v3ax{display:flex;justify-content:space-between;font-size:11px;color:var(--v2sub);margin-top:2px}
+  .fc .fcico{width:40px;height:40px;font-size:22px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer;justify-self:center} .fc span.fcico{cursor:default}
+  .fc .fcth .fcico{width:52px;height:52px;font-size:30px}
+  .fc .fcwhy{flex-direction:row;align-items:center;gap:8px}.fc .fclvl{flex:none;color:#fff;font-size:12px;padding:2px 9px;border-radius:11px}
+  .fc .fcth .sp{flex:1}
+  .fc .fcq{font:inherit;font-size:14px;border:1px solid var(--v2line);background:var(--card-background-color);color:var(--primary-text-color);border-radius:16px;padding:7px 12px;min-height:40px;cursor:pointer}.fc .fcq.on{border-color:var(--primary-color);color:var(--primary-color)}
+  .fc .fcpm{width:44px;height:44px;border-radius:50%;border:1px solid var(--v2line);background:var(--card-background-color);color:var(--primary-text-color);font-size:22px;line-height:1;cursor:pointer}.fc .fcpm.big{width:56px;height:56px;font-size:28px}
+  .fc .fcrc{align-items:center}.fc .fcv{min-width:64px;text-align:center;font-size:19px;font-variant-numeric:tabular-nums}
+  .fc .rcask{margin-top:8px}
+  @container (max-width:520px){
+    .fc .fcwhy{flex-wrap:wrap}
+    .fc .fcrow{grid-template-columns:40px minmax(0,1fr) 58px 50px;grid-template-areas:"i n a b" "i x x x"}
+    .fc .fcrow>.v3fi,.fc .fcrow>.fcico{grid-area:i}.fc .fcrow>.fcnm{grid-area:n}.fc .fcrow>.fcnum:nth-of-type(2){grid-area:a}.fc .fcrow>.fcnum:nth-of-type(3){grid-area:b}.fc .fcrow>.fcfx{grid-area:x}
+    .fc .fcin{padding-left:0}
+  }
 `;
 
 /** Methoden, die auf HomeRhythmCard.prototype gelegt werden (Präfix _v2). */
@@ -1671,23 +1714,49 @@ const M = {
   },
 
   // ---------------------------------------------------------------- Raumkarten und Knöpfe im Dashboard (0.10.0)
-  /** Raumkarte in UI v2: Kachel wie im Haus (Symbol = Bedien-Fenster, Fläche = navigation_path oder Bedien-Fenster), darunter −/+ und Schnellwahl. */
+  /** Raumkarte in UI v2/v3 (seit 0.14.0 im Aussehen von UI v3, wie die Ablauf-Karte):
+   *  Kompakt = Raumzeile (Symbol · Name · Ist | Soll · Stufe + „bis …“), Standard = Zeile + −/+ · Schnellwahl · Gilt bis · Zurück zum Plan,
+   *  Groß (Tablet) = große Ziffern, große Knöpfe, Tagesband. Knopf bleibt wie bisher (_v2KnopfHtml, Form für HomeCockpit). */
   _v2RoomCardHtml() {
     const id = this._rid, room = this._room(id), c = this._config;
     if (!room) return this._knopf ? `<div class="kmiss">kein Home-Rhythm-Raum</div>` : `<div class="empty">Raum „${esc(id)}“ nicht gefunden – Karte bearbeiten und Raum wählen.</div>`;
     if (this._knopf) return this._v2KnopfHtml(room);
     const layout = ["compact", "tablet"].includes(c.layout) ? c.layout : "standard";
-    const ds = layout === "compact" ? null : this._v2Day(isoDate(new Date(this._data.now)));
-    let tile = this._v2Tile(room, ds).replace(`data-a="v2room" data-v="${esc(room.id)}"`, `data-a="knav" data-v="${esc(room.id)}"`);
-    if (c.title) tile = tile.replace(`<b>${esc(room.name)}</b>`, `<b>${esc(c.title)}</b>`);
-    if (layout === "compact") tile = tile.replace(/<div class="mini">[\s\S]*?<\/div>/, "");
+    const r = room.result || {}, cl = room.climate || {}, COL = (this._v2Shared || {}).COLORS || {};
     const noHeat = !(room.climates || []).length, can = !noHeat && room.enabled;
-    const r = room.result || {}, pend = this._rcPend && this._rcPend.room === id ? this._rcPend.temp : null;
-    const soll = r.hvac_mode === "off" && pend == null ? "aus" : `${num(pend != null ? pend : r.temperature)} °`;
-    const ctl = can ? `<div class="rc2ctl"><button class="vbtn" data-a="rcstep" data-v="-1" aria-label="kälter">−</button><b>${soll}</b><button class="vbtn" data-a="rcstep" data-v="1" aria-label="wärmer">+</button>
-        <span class="sp"></span>${layout === "compact" ? "" : this._rcQuick().map((k) => `<button class="vbtn ${this._rcAsk === k ? "on" : ""}" data-a="rcq" data-v="${k}">${esc(this._rcQuickName(k))}</button>`).join("")}</div>
-      ${this._rcAsk ? this._rcAskHtml() : ""}` : "";
-    return `<style>${CSS}</style><div class="v2 rc2 ${layout}">${tile}${ctl}</div>`;
+    const win = room.window_state && room.window_state.active;
+    const pend = this._rcPend && this._rcPend.room === id ? this._rcPend.temp : null;
+    const off = (r.hvac_mode === "off" || win) && pend == null;
+    const ist = room.room_temp && room.room_temp.value != null ? room.room_temp.value : cl.current_temperature;
+    const soll = !room.enabled ? "–" : off ? "aus" : `${num(pend != null ? pend : r.temperature)} °`;
+    const [ico, icoT] = this._icon(room), m = room.manual;
+    const lvl = win ? "fenster" : m ? "hand" : off ? "aus" : (r.level || "aus");
+    const lvlName = win ? "🪟 Fenster" : m ? "Hand" : off ? "aus" : (r.level_name || r.level || "");
+    const line = !room.enabled ? "pausiert – HomeRhythm steuert nicht" : noHeat ? "keine Heizung" : win ? this._winText(room)
+      : m ? `✋ von Hand bis ${hmDay(m.until, this._data.now)}` : `${r.reason || ""}${r.until ? ` · bis ${hmDay(r.until, this._data.now)}` : ""}${r.next_level_name ? `, dann ${r.next_level_name}` : ""}`;
+    const chip = room.enabled && !noHeat ? `<span class="fclvl" style="background:${win ? "#1f6fa3" : COL[lvl] || "#888"}">${esc(lvlName)}</span>` : "";
+    const icoBtn = noHeat ? `<span class="fcico">${ico}</span>` : `<button class="fcico icob" data-a="qroom" data-v="${esc(id)}" title="${esc(icoT)} – antippen: bedienen">${ico}</button>`;
+    const name = c.title || room.name;
+    const row = `<div class="fcrow ${room.enabled ? "" : "fcoff"}" data-a="knav" role="button" tabindex="0">${icoBtn}
+      <span class="fcnm"><b>${esc(name)}</b><small>${esc(((this._data.areas || []).find((x) => x.id === room.area_id) || {}).name || "Raum")}</small></span>
+      <span class="fcnum"><b>${num(ist)} °</b><small>Ist</small></span><span class="fcnum"><b>${esc(soll)}</b><small>Soll</small></span>
+      <span class="fcfx fcwhy">${chip}<small>${esc(line)}</small></span></div>`;
+    const quick = can ? this._rcQuick().map((k) => `<button class="fcq ${this._rcAsk === k ? "on" : ""}" data-a="rcq" data-v="${k}">${esc(this._rcQuickName(k))}</button>`).join("") : "";
+    const extra = can ? `<button class="fcq" data-a="qroom" data-v="${esc(id)}">Gilt bis …</button>${m ? `<button class="fcq" data-a="clear" data-v="${esc(id)}">↩ Zurück zum Plan</button>` : ""}` : "";
+    const pm = (sign, cls) => `<button class="fcpm ${cls || ""}" data-a="rcstep" data-v="${sign}" aria-label="${sign > 0 ? "wärmer" : "kälter"}">${sign > 0 ? "+" : "−"}</button>`;
+    const ask = this._rcAsk ? this._rcAskHtml() : "";
+    const style = `<style>${CSS3}${FCSS}</style>`;
+    if (layout === "compact") return `${style}<div class="v3 fc fc-compact">${row}${ask}</div>`;
+    if (layout === "standard") {
+      return `${style}<div class="v3 fc fc-standard"><div class="fcstd">${row}<div class="fcin">${can ? `<div class="fcacts fcrc">${pm(-1)}<b class="fcv">${esc(soll)}</b>${pm(1)}${quick}${extra}</div>` : ""}${ask}</div></div></div>`;
+    }
+    const today = ((this._previews || {})[id] || []).find((x) => x.today);
+    const n = new Date(this._data.now), pos = ((n.getHours() * 60 + n.getMinutes()) / 1440 * 100).toFixed(2);
+    const bar = today && today.slots && today.slots.length ? `<div class="fcday"><small>Heute</small><span class="mbar" style="background:linear-gradient(to right, ${today.slots.map((l, i, a) => `${COL[l] || "#888"} ${(i / a.length * 100).toFixed(2)}% ${((i + 1) / a.length * 100).toFixed(2)}%`).join(", ")})"><i style="left:${pos}%"></i></span><div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>` : "";
+    return `${style}<div class="v3 fc fc-tablet"><div class="fctab ${room.enabled ? "" : "fcoff"}"><div class="fcth">${icoBtn}<b>${esc(name)}</b><span class="sp"></span>${chip}</div>
+      <div class="fcbig"><div class="fcnum"><b>${num(ist)} °</b><small>Ist</small></div><div class="fcnum"><b>${esc(soll)}</b><small>Soll</small></div></div>
+      <div class="fcline">${esc(line)}</div>
+      ${can ? `<div class="fcacts">${pm(-1, "big")}${pm(1, "big")}</div><div class="fcacts">${quick}${extra}</div>` : ""}${ask}${bar}</div></div>`;
   },
   /** Knopf in UI v2: gleiche Form wie bisher (HomeCockpit), aber ein Wort-Etikett statt Zeichen und „bis … → Stufe“. */
   _v2KnopfHtml(room) {
@@ -1702,6 +1771,92 @@ const M = {
     return `<style>.k2tag{font-size:11px;border-radius:9px;padding:0 6px;margin-left:6px;white-space:nowrap;background:#fdebd3;color:#a15c00}.k2tag.r{background:#fde2e1;color:#b3261e}.k2tag.g{background:#eceef1;color:#555}.k2tag.h{background:#efe5fa;color:#6a3fa0}</style>
       <div class="kn k-${st.key}" data-a="knav" role="button" tabindex="0" aria-label="${esc(name)}${c.navigation_path ? " – öffnen" : " – bedienen"}">
       ${icoEl}<div class="ktx"><div class="kname"><span class="kn1">${esc(name)}</span>${flag}</div><div class="kline">${esc(line)}</div></div></div>`;
+  },
+
+  // ---------------------------------------------------------------- 0.14.0: Ablauf-Karte fürs Dashboard
+  /** Ablauf-Karte: `flow:` (ein Ablauf) oder `flows:` (mehrere), `layout:` knopf · compact · standard (Standard) · tablet.
+   *  Zeigt wie UI v3 Ist | Soll (echter Zustand, ✋/🤖 bei Abweichung); bedienen dürfen alle (flow/switch, apply, skip, hold). */
+  _fcHtml() {
+    const c = this._config, items = Object.fromEntries(((this._data.flows || {}).items || []).map((x) => [x.id, x]));
+    const ids = this._fcIds, its = ids.map((id) => items[id]).filter(Boolean);
+    if (!its.length) return `<div class="kmiss">${ids.length > 1 ? "Abläufe nicht gefunden" : `Ablauf „${esc(ids[0] || "")}“ nicht gefunden`} – Karte bearbeiten und Ablauf wählen.</div>`;
+    const layout = ["knopf", "compact", "tablet"].includes(c.layout) ? c.layout : "standard";
+    const style = `<style>${CSS3}${FCSS}</style>`;
+    if (this._knopf) return style + `<div class="v3 fc">${this._fcKnopf(its[0], true)}</div>`;
+    const title = c.title || (its.length > 1 ? "" : "");
+    const err = this._fcErr ? `<div class="fcerr">${esc(this._fcErr)}</div>` : "";
+    const body = layout === "knopf" ? `<div class="fckg">${its.map((it) => this._fcKnopf(it, false)).join("")}</div>`
+      : its.map((it) => layout === "compact" ? this._fcRow(it, c.title && its.length === 1 ? c.title : null)
+        : layout === "tablet" ? this._fcTablet(it, its.length === 1 ? c.title : null) : this._fcStd(it, its.length === 1 ? c.title : null)).join("");
+    return `${style}<div class="v3 fc fc-${layout}">${title && its.length > 1 ? `<div class="fcttl">${esc(title)}</div>` : ""}${err}${body}</div>`;
+  },
+  /** Zustand eines Ablaufs für die Karte (immer „jetzt“). */
+  _fcZ(it) {
+    const plan = it.type === "plan", paused = !it.enabled || (plan && (!it.state || !!it.wait));
+    return { z: this._v3FlowIst(it, { state: it.state, enabled: it.enabled }, true, paused), paused, plan };
+  },
+  _fcWhy(it, z, paused) {
+    const plan = it.type === "plan", today = (new Date(this._data.now).getDay() + 6) % 7;
+    if (z.dev) return `<span class="v3dv ${z.src}">${z.src === "a" ? "🤖 Automation" : "✋ von Hand"}${z.since ? ` seit ${esc(hm(z.since))}` : ""}</span>`;
+    if (z.bad) return `<span class="v3dv x">⚠ ${z.bad} nicht erreichbar</span>`;
+    if (!plan) return esc(this._v2FWhy(it) || "");
+    if (!it.enabled) return "pausiert";
+    if (it.wait) return esc(it.wait);
+    return esc((it.day_labels || [])[today] || "");
+  },
+  _fcNext(it) {
+    if (it.type !== "plan") { const l = this._v2FLast(it); return l ? `zuletzt ${hm(l.at)} ${l.ok ? "✓" : "✗"}` : ""; }
+    const hold = it.hold ? `✋ gilt bis ${hmDay(it.hold, this._data.now)} · ` : "";
+    return it.next && !it.wait ? `${hold}nächster: ${hmDay(it.next.at, this._data.now)} → ${it.next.text}` : hold.replace(/ · $/, "");
+  },
+  /** Tagesband heute mit Strich „jetzt“ (aus der Wochenvorschau des Ablaufs). */
+  _fcStrip(it) {
+    const today = (new Date(this._data.now).getDay() + 6) % 7, strip = (it.week || [])[today];
+    if (!strip || !strip.length || !it.enabled) return "";
+    const SC = { on: "#f5a623", off: "#d5d9de", open: "#f0c36d", closed: "#2a3a7a", pos: "#7fa7d9" }, stops = [];
+    let i = 0;
+    while (i < strip.length) { let j = i; while (j < strip.length && strip[j] === strip[i]) j++; stops.push(`${strip[i] ? SC[strip[i]] || "#bbb" : "#eceef1"} ${(i / strip.length * 100).toFixed(2)}% ${(j / strip.length * 100).toFixed(2)}%`); i = j; }
+    const n = new Date(this._data.now), pos = ((n.getHours() * 60 + n.getMinutes()) / 1440 * 100).toFixed(2);
+    return `<span class="mbar" style="background:linear-gradient(to right, ${stops.join(", ")})"><i style="left:${pos}%"></i></span>`;
+  },
+  _fcKnopf(it, single) {
+    const { z, paused } = this._fcZ(it), c = this._config, name = (single && (c.name || c.title)) || it.name;
+    const line = z.dev ? `<span class="v3dv ${z.src}">${esc(z.ist)}</span> · Plan: ${esc(z.soll)}`
+      : `${esc(paused ? (it.enabled ? "ruht" : "pausiert") : z.ist)}${!paused && it.next && it.type === "plan" ? ` · ${esc(hmDay(it.next.at, this._data.now))} ${esc(it.next.text)}` : z.bad ? " · ⚠ nicht erreichbar" : ""}`;
+    return `<div class="kn fckn ${paused ? "fcoff" : ""}" ${single ? `data-a="knav" role="button" tabindex="0"` : `data-a="qflow" data-v="${esc(it.id)}" role="button" tabindex="0"`} aria-label="${esc(name)} – ${single && c.navigation_path ? "öffnen" : "bedienen"}">
+      ${this._v3FlowIco(it, z)}<div class="ktx"><div class="kname"><span class="kn1">${esc(name)}</span></div><div class="kline">${line}</div></div></div>`;
+  },
+  _fcRow(it, title) {
+    const { z, paused } = this._fcZ(it), n = (it.resolved || []).length, plan = it.type === "plan";
+    const unit = !plan ? "Reaktion" : it.kind === "cover" ? (n === 1 ? "1 Rollladen" : `${n} Rollläden`) : (n === 1 ? "1 Gerät" : `${n} Geräte`);
+    const why = this._fcWhy(it, z, paused), nx = this._fcNext(it);
+    return `<div class="fcrow ${paused ? "fcoff" : ""}" data-a="qflow" data-v="${esc(it.id)}">${this._v3FlowIco(it, z)}
+      <span class="fcnm"><b>${esc(title || it.name)}</b><small>${esc(unit)}</small></span>
+      <span class="fcnum ${z.dev ? "v3ist-" + z.src : ""}"><b>${esc(z.ist)}</b><small>Ist</small></span>
+      <span class="fcnum"><b>${esc(z.soll)}</b><small>Soll</small></span>
+      <span class="fcfx"><small>${why}${why && nx ? " · " : ""}${esc(nx)}</small>${plan ? this._fcStrip(it) : ""}</span></div>`;
+  },
+  _fcBtns(it, z) {
+    if (it.type !== "plan") return "";
+    const cv = it.kind === "cover", id = esc(it.id);
+    return `<div class="fcacts"><button class="fcb" data-a="fcall" data-v="${id}|${cv ? "open" : "on"}">${cv ? "▲ Alle öffnen" : "Alle an"}</button><button class="fcb" data-a="fcall" data-v="${id}|${cv ? "close" : "off"}">${cv ? "▼ Alle schließen" : "Alle aus"}</button>
+      <button class="fcb pri" data-a="fapply" data-v="${id}">Jetzt wie geplant</button>
+      <button class="fcb" data-a="qflow" data-v="${id}">Gilt bis …</button>
+      <button class="fcb ${it.skip ? "on" : ""}" data-a="fskip" data-v="${id}">${it.skip ? "Überspringen aufheben" : "Nächsten überspringen"}</button></div>`;
+  },
+  _fcBox(it, z) {
+    return z.dev ? `<div class="v3dvbox ${z.src}">${z.src === "a" ? "🤖" : "✋"} ${z.since ? `Seit ${esc(hm(z.since))} ` : ""}${z.src === "a" ? "durch eine Automation" : "von Hand"} <b>${esc(z.ist)}</b> – nach Plan wäre jetzt <b>${esc(z.soll)}</b>.${it.next ? ` Beim nächsten Schaltpunkt (${esc(hmDay(it.next.at, this._data.now))}) schaltet der Plan wie gewohnt.` : ""}</div>` : "";
+  },
+  _fcStd(it, title) {
+    const { z } = this._fcZ(it);
+    return `<div class="fcstd">${this._fcRow(it, title)}<div class="fcin">${this._fcBox(it, z)}${this._fcBtns(it, z)}</div></div>`;
+  },
+  _fcTablet(it, title) {
+    const { z, paused } = this._fcZ(it), plan = it.type === "plan", why = this._fcWhy(it, z, paused), nx = this._fcNext(it);
+    return `<div class="fctab ${paused ? "fcoff" : ""}"><div class="fcth">${this._v3FlowIco(it, z)}<b>${esc(title || it.name)}</b></div>
+      <div class="fcbig"><div class="fcnum ${z.dev ? "v3ist-" + z.src : ""}"><b>${esc(z.ist)}</b><small>Ist</small></div><div class="fcnum"><b>${esc(z.soll)}</b><small>Soll</small></div></div>
+      <div class="fcline">${why}${why && nx ? " · " : ""}${esc(nx)}</div>${this._fcBox(it, z)}${this._fcBtns(it, z)}
+      ${plan && this._fcStrip(it) ? `<div class="fcday"><small>Heute</small>${this._fcStrip(it)}<div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>` : ""}</div>`;
   },
 
   // ---------------------------------------------------------------- 0.11.0: Aus Automationen übernehmen
@@ -2168,7 +2323,7 @@ const M = {
   // Entwurf „Eine Oberfläche (UI v3), Entwurf 4“. Nutzt die Bausteine aus v1 (Kopf, Zeitleiste „Heute“, Woche, Verlauf, Bedien-Fenster)
   // und die Editoren aus v2 (Plan, Regeln, Geräte, Klima, Mehr; Ablauf Wann · Geräte · Mehr) – keine zweite Logik.
   _v3State() {
-    if (!this._v3s) this._v3s = { tab: "house", open: new Set(), edit: null, vopen: false };
+    if (!this._v3s) this._v3s = { tab: ["house", "setup"].includes((this._config || {}).view) ? this._config.view : "house", open: new Set(), edit: null, vopen: false };  // 0.14.0: Start-Reiter aus der Karte
     return this._v3s;
   },
   _v3Html(shared) {

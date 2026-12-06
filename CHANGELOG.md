@@ -1,5 +1,22 @@
 # Änderungen
 
+## 0.14.0
+- **Neu: Ablauf-Karte fürs Dashboard** – ohne YAML einzurichten (Karte hinzufügen → „HomeRhythm“ → „Was zeigt die Karte?“ → **Ablauf** oder **Mehrere Abläufe**).
+  - Vier Größen wie bei Räumen: **Knopf (Kachel)**, **Kompakt** (eine Zeile), **Standard**, **Groß (Tablet)**.
+  - Zeigt wie UI v3 **Ist | Soll** mit Symbol, Ring (Anteil an/offen) und ✋ von Hand / 🤖 Automation / ⚠️ nicht erreichbar, dazu nächsten Schaltpunkt und Tagesband.
+  - **Standard und Groß:** „Alle an/aus“ bzw. „Alle öffnen/schließen“, „Jetzt wie geplant“, **„Gilt bis …“** (öffnet das Bedien-Fenster mit „Gilt bis“), „Nächsten überspringen“; bei Abweichung der Hinweis „nach Plan wäre jetzt …“.
+  - **Mehrere Abläufe** in einer Karte (Häkchen im Editor, optional mit Titel); als Knopf ein Raster aus Kacheln.
+  - Symbol antippen öffnet das Bedien-Fenster; beim Knopf öffnet die Fläche den eingetragenen Pfad („Antippen öffnet“), sonst ebenfalls das Bedien-Fenster.
+  - Bedienen dürfen alle Benutzer (wie bisher im Bedien-Fenster), Einstellungen nur Administratoren. YAML: `flow: <id>` bzw. `flows: [<id>, …]`, `layout: knopf | compact | tablet`.
+- **Raumkarten im Aussehen von UI v3** (bei UI v2/v3; mit `ui: v1` bleibt die bisherige Karte):
+  - **Kompakt:** Raumzeile mit Heizzustand-Symbol, **Ist | Soll**, Stufe als Etikett und „bis …, dann …“.
+  - **Standard:** dazu −/+, Schnellwahl, **„Gilt bis …“** (Bedien-Fenster des Raums) und „Zurück zum Plan“.
+  - **Groß (Tablet):** große Ziffern Ist | Soll, große −/+, Schnellwahl, „Gilt bis …“, Tagesband.
+  - **Knopf** bleibt in Form und Größe unverändert (HomeCockpit).
+  - Zeiten an einem anderen Tag mit Tag („bis morgen 17:21“).
+- **Karten-Editor:** „Was zeigt die Karte?“ (Ganze Ansicht · Raum · Ablauf · Mehrere Abläufe); bei „Ganze Ansicht“ Auswahl **UI v1 / v2 / v3** und Start-Reiter passend zur Oberfläche (für v3: Haus · Einrichtung).
+- Entwürfe: „Ablauf-Karte, Entwurf 1“ und „Dashboard-Karten, Entwurf 2“.
+
 ## 0.13.2
 - **UI v3: Abläufe zeigen ihren echten Zustand – Ist | Soll wie bei den Räumen.** Bisher stand in der Ablauf-Zeile nur, was der Plan gerade will. Wurde ein Gerät von außen geschaltet (Fernbedienung, Taster, HA-App, Automation), sah man das nicht.
   - **Ist** = was die Geräte gerade sind: „an“, „aus“, „2/5 an“, „offen“, „3/4 offen“, „40 %“ (alle Rollläden auf derselben Position), „⚠“ (keins erreichbar). **Soll** = was der Plan jetzt will („–“ bei pausierten oder ruhenden Abläufen; Reaktionen zeigen „wartet“ / „läuft“).

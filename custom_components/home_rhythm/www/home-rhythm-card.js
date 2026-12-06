@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.13.2";
+  const VERSION = "0.14.0";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -960,10 +960,13 @@
     }
 
     setConfig(config) { this._config = config || {}; if (config && config.view) this._tab = config.view; if (this._data) this._render(); }
-    getCardSize() { return this._roomMode ? ({ compact: 1, knopf: 1, tablet: 7 }[this._config.layout] || 4) : 8; }
+    getCardSize() {
+      if (this._flowMode) { const n = this._fcIds.length; return this._knopf ? 1 : ({ knopf: n, compact: n + 1, tablet: 6 * n }[this._config.layout] || 3 * n + 1); }  // 0.14.0
+      return this._roomMode ? ({ compact: 1, knopf: 1, tablet: 7 }[this._config.layout] || 4) : 8;
+    }
     /** Größe in Abschnitts-Ansichten (sections): 12 Spalten = volle Breite. */
     getGridOptions() {
-      if (!this._roomMode) return { columns: "full" };
+      if (!this._cardMode) return { columns: "full" };
       return ({
         knopf: { columns: 6, rows: 1, min_columns: 3, min_rows: 1, max_rows: 1 },
         // übrige Formen: volle Breite wie bisher (Standard ohne Angabe), Höhe automatisch – bestehende Dashboards
@@ -983,7 +986,12 @@
       const r = (this._data.rooms || []).find((x) => x.area_id === c.area);
       return r ? r.id : null;
     }
-    get _knopf() { return this._roomMode && (this._config || {}).layout === "knopf"; }
+    /** 0.14.0: Ablauf-Karte (`flow:` = ein Ablauf, `flows:` = mehrere). */
+    get _flowMode() { const c = this._config || {}; return !this._roomMode && !!(c.flow || (Array.isArray(c.flows) && c.flows.length)); }
+    /** Raum- oder Ablauf-Karte (kleine Karte fürs Dashboard statt der ganzen Ansicht). */
+    get _cardMode() { return this._roomMode || this._flowMode; }
+    get _fcIds() { const c = this._config || {}; return this._flowMode ? (c.flow ? [String(c.flow)] : c.flows.map(String)).slice(0, 30) : []; }
+    get _knopf() { return (this._roomMode || (this._flowMode && this._fcIds.length === 1)) && (this._config || {}).layout === "knopf"; }
     static getStubConfig() { return {}; }
     static getConfigElement() { return document.createElement("home-rhythm-card-editor"); }
 
@@ -1243,10 +1251,17 @@
       const main = this.shadowRoot.getElementById("main");
       if (!main) return;
       const card = main.parentElement;
-      if (card) { card.classList.toggle("rcmode", this._roomMode); card.classList.toggle("knopf", this._knopf); }
+      if (card) { card.classList.toggle("rcmode", this._cardMode); card.classList.toggle("knopf", this._knopf); }
       this.toggleAttribute("knopf", this._knopf);
       if (this._error) { morph(main, this._knopf ? `<div class="kmiss" title="${esc(this._error)}">keine Verbindung …</div>` : `<div class="empty">${esc(this._error)}</div>`); return; }
       if (!this._data) { morph(main, this._knopf ? `<div class="kmiss">Lade …</div>` : `<div class="empty">Lade …</div>`); return; }
+      if (this._flowMode) {  // 0.14.0: Ablauf-Karte (liegt im Modul von UI v2/v3)
+        if (HomeRhythmCard.prototype._fcHtml && !this._v2Failed) { morph(main, this._fcHtml()); return; }
+        if (this._v2Failed) { morph(main, `<div class="kmiss">Ablauf-Karte konnte nicht geladen werden</div>`); return; }
+        this._loadV2();
+        morph(main, `<div class="kmiss">Lade …</div>`);
+        return;
+      }
       if (this._roomMode) {
         // `area:` ohne passenden Raum: kleine, unauffällige Zeile statt Fehlerkasten
         if (!this._config.room && !this._rid) { morph(main, `<div class="kmiss">kein Home-Rhythm-Raum</div>`); return; }
@@ -1510,6 +1525,7 @@
     _knopfNav() {
       const p = this._config.navigation_path;
       if (p) { history.pushState(null, "", p); window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } })); return; }
+      if (this._flowMode) { if (this._fcIds.length) this._qOpenFlow(this._fcIds[0]); return; }  // 0.14.0
       const room = this._room(this._rid);
       if (room && (room.climates || []).length) this._qOpenRoom(room.id);
     }
@@ -2695,7 +2711,7 @@
             `<div class="hint">Der Zeitplan selbst bleibt unverändert.${it.hold ? ` Gerade von Hand bis ${esc(fmtTime(it.hold))}.` : ""}</div>` : `<div class="hint">Schaltet nur die Geräte – die Reaktion selbst wird nicht ausgelöst.</div>`}
           ${q.err ? `<div class="err">${esc(q.err)}</div>` : ""}
         </div>
-        <div class="qft">${it.type === "plan" ? `<button class="btn" data-a="qplan">Jetzt wie geplant setzen</button>` : ""}<button class="linkbtn" data-a="qgo">Ablauf öffnen ›</button><span class="sp"></span>
+        <div class="qft">${it.type === "plan" ? `<button class="btn" data-a="qplan">Jetzt wie geplant setzen</button>` : ""}${this._flowMode && !this._config.navigation_path ? "" : `<button class="linkbtn" data-a="qgo">Ablauf öffnen ›</button>`}<span class="sp"></span>
           <button class="btn" data-a="qcancel">Abbrechen</button><button class="btn pri" data-a="qapply" ${q.dirty ? "" : "disabled"}>Übernehmen</button></div>`;
     }
 
@@ -2773,7 +2789,7 @@
         case "qall": q.all = q.all === v ? null : v; q.devs = {}; q.dirty = true; this._renderQ(); return true;
         case "qdev": q.devs[v] = t.dataset.s; q.dirty = true; this._renderQ(); return true;
         case "qplan": await this._ws({ type: "home_rhythm/flow/apply", flow_id: q.id }); this._q = null; this._renderQ(); await this._fetch(); return true;
-        case "qgo": { const id = q.id, type = q.type; this._q = null; this._renderQ(); if (this._knopf) { if (this._config.navigation_path) this._knopfNav(); return true; } if (this._uiVersion() === "v3" && this._v3State) { const s3 = this._v3State(); s3.tab = "house"; s3.open.add((type === "room" ? "r:" : "f:") + id); if (type === "room") this._loadPreview(id); this._render(); return true; } if (type === "room") { this._tab = "heat"; this._open.add(id); this._loadPreview(id); } else { this._tab = "flows"; this._flowOpen.add(id); } this._render(); return true; }
+        case "qgo": { const id = q.id, type = q.type; this._q = null; this._renderQ(); if (this._knopf || this._flowMode) { if (this._config.navigation_path) this._knopfNav(); return true; } if (this._uiVersion() === "v3" && this._v3State) { const s3 = this._v3State(); s3.tab = "house"; s3.open.add((type === "room" ? "r:" : "f:") + id); if (type === "room") this._loadPreview(id); this._render(); return true; } if (type === "room") { this._tab = "heat"; this._open.add(id); this._loadPreview(id); } else { this._tab = "flows"; this._flowOpen.add(id); } this._render(); return true; }
         case "qapply": await this._qApply(); return true;
       }
       return false;
@@ -4624,6 +4640,12 @@
       if (!t) { if (this._pick && !e.target.closest(".epick")) this._closePick(); return; }
       const a = t.dataset.a, v = t.dataset.v;
       if (a === "uiset") { if (this._editor && this._editor.v2) this._editor = null; if (this._fedit && this._fedit.v2) this._fedit = null; this._setPref("ui", v); this._render(); return; }  // 0.10.0
+      if (a === "fcall" && this._flowMode) {  // 0.14.0: Ablauf-Karte „Alle an/aus/öffnen/schließen“ (flow/switch, wie das Bedien-Fenster)
+        const [fid, act] = String(v).split("|");
+        if (!this._fcIds.includes(fid) || !["on", "off", "open", "close"].includes(act)) return;
+        try { await this._ws({ type: "home_rhythm/flow/switch", flow_id: fid, action: act }); this._fcErr = ""; } catch (err) { this._fcErr = errMsg(err); }
+        await this._fetch(); return;
+      }
       if (this._uiVersion() !== "v1" && this._v2Click && await this._v2Click(a, v, t, e)) return;
       if (await this._qClick(a, v, t, e)) return;
       if (await this._tdClick(a, v, t, e)) return;
@@ -4862,7 +4884,10 @@
     _set(patch) {
       const c = { ...this._config, ...patch };
       for (const k of Object.keys(c)) if (c[k] === undefined || c[k] === "" || c[k] === null) delete c[k];
-      if (!c.room && !c.area) { delete c.layout; delete c.quick; delete c.step; }
+      if (Array.isArray(c.flows) && !c.flows.length) delete c.flows;
+      if (!c.room && !c.area && !c.flow && !c.flows) { delete c.layout; delete c.quick; delete c.step; }
+      if (c.flow || c.flows) { delete c.quick; delete c.step; delete c.icon; }  // 0.14.0: Ablauf-Karte
+      if (c.room || c.area || c.flow || c.flows) delete c.view;
       if (c.layout !== "knopf") { delete c.navigation_path; delete c.icon; delete c.name; }
       this._config = c;
       this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: c }, bubbles: true, composed: true }));
@@ -4875,7 +4900,12 @@
       const qAll = [...d.plan_levels.map((l) => [l, `${d.level_names[l] || l} … (bis wann?)`]), ["boost", "Booster 1 Std."], ["today", "Heute … (Ausnahme-Fenster)"], ["off", "Aus … (bis wann?)"]];
       const layout = c.layout || "standard";
       const by = this._by || (c.area && !c.room ? "area" : "room");
-      const one = !!(c.room || c.area);
+      // 0.14.0: Was zeigt die Karte? ganze Ansicht · Raum · Ablauf · mehrere Abläufe
+      const what = this._what || (Array.isArray(c.flows) ? "multi" : c.flow ? "flow" : c.room || c.area ? "room" : "all");
+      const flowsAll = ((d.flows && d.flows.items) || []);
+      const one = what !== "all";
+      const isFlow = what === "flow" || what === "multi";
+      const uiCur = ["v1", "v2", "v3"].includes(c.ui) ? c.ui : "";
       const areaRoom = c.area ? d.rooms.find((r) => r.area_id === c.area) : null;
       const roomAreas = new Set(d.rooms.map((r) => r.area_id).filter(Boolean));
       const areas = [...(d.areas || [])].sort((a, b) => a.name.localeCompare(b.name, "de"));
@@ -4892,27 +4922,45 @@
           .q button { font:inherit; border:none; background:none; cursor:pointer; color:var(--secondary-text-color); padding:0 4px; }
           small { color:var(--secondary-text-color); }
         </style>
-        <div class="f"><label class="t">Raum wählen über</label><div class="segs"><button class="seg ${by === "room" ? "on" : ""}" data-by="room">Raum</button><button class="seg ${by === "area" ? "on" : ""}" data-by="area">Bereich</button></div></div>
+        <div class="f"><label class="t">Was zeigt die Karte?</label><div class="segs">${[["all", "Ganze Ansicht"], ["room", "Raum"], ["flow", "Ablauf"], ["multi", "Mehrere Abläufe"]].map(([k, n]) => `<button class="seg ${what === k ? "on" : ""}" data-what="${k}">${n}</button>`).join("")}</div></div>
+        ${what === "flow" ? `<div class="f"><label class="t">Ablauf</label><select data-k="flow"><option value="">– bitte wählen –</option>${flowsAll.map((x) => `<option value="${esc(x.id)}" ${c.flow === x.id ? "selected" : ""}>${esc(x.icon || "")} ${esc(x.name)}${x.type === "react" ? " (Reaktion)" : ""}</option>`).join("")}</select>
+          <small>Zeigt Ist | Soll wie in UI v3. Bedienen dürfen alle Benutzer.</small></div>` : ""}
+        ${what === "multi" ? `<div class="f"><label class="t">Abläufe</label>${flowsAll.map((x) => `<label class="q"><input type="checkbox" data-fm="${esc(x.id)}" ${(c.flows || []).includes(x.id) ? "checked" : ""}> ${esc(x.icon || "")} ${esc(x.name)}</label>`).join("")}
+          <small>Reihenfolge wie in HomeRhythm.</small></div>` : ""}
+        ${what === "all" ? `<div class="f"><label class="t">Oberfläche</label><div class="segs">${[["", "wie eingestellt"], ["v1", "UI v1"], ["v2", "UI v2"], ["v3", "UI v3"]].map(([k, n]) => `<button class="seg ${uiCur === k ? "on" : ""}" data-ui="${k}">${n}</button>`).join("")}</div>
+          <small>Gilt, solange auf dem Gerät keine andere Oberfläche gewählt wurde.</small></div>` : ""}
+        ${what === "room" ? `<div class="f"><label class="t">Raum wählen über</label><div class="segs"><button class="seg ${by === "room" ? "on" : ""}" data-by="room">Raum</button><button class="seg ${by === "area" ? "on" : ""}" data-by="area">Bereich</button></div></div>
         ${by === "room" ? `<div class="f"><label class="t">Raum</label>
           <select data-k="room"><option value="">– ganze Home-Rhythm-Ansicht –</option>${d.rooms.map((r) => `<option value="${esc(r.id)}" ${c.room === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
           <small>Mit Raum: kleine Karte für ein Dashboard. Bedienen dürfen alle Benutzer, Einstellungen nur Administratoren.</small></div>` : `<div class="f"><label class="t">Bereich</label>
           <select data-k="area"><option value="">– ganze Home-Rhythm-Ansicht –</option>${areas.map((a) => `<option value="${esc(a.id)}" ${c.area === a.id ? "selected" : ""}>${esc(a.name)}${roomAreas.has(a.id) ? "" : " (kein Home-Rhythm-Raum)"}</option>`).join("")}</select>
-          <small>${c.area ? (areaRoom ? `Zeigt den Home-Rhythm-Raum „${esc(areaRoom.name)}“.` : "Zu diesem Bereich gibt es keinen Home-Rhythm-Raum – die Karte zeigt nur eine kleine Zeile.") : "Die Karte sucht den Home-Rhythm-Raum mit diesem Bereich (bei mehreren den ersten)."}</small></div>`}
-        <div class="f"><label class="t">${c.layout === "knopf" ? "Name" : "Titel"} <small>(optional)</small></label><input type="text" data-k="${c.layout === "knopf" ? "name" : "title"}" value="${esc((c.layout === "knopf" ? c.name || c.title : c.title) || "")}" placeholder="${one ? "Name des Raums" : "HomeRhythm"}"></div>
+          <small>${c.area ? (areaRoom ? `Zeigt den Home-Rhythm-Raum „${esc(areaRoom.name)}“.` : "Zu diesem Bereich gibt es keinen Home-Rhythm-Raum – die Karte zeigt nur eine kleine Zeile.") : "Die Karte sucht den Home-Rhythm-Raum mit diesem Bereich (bei mehreren den ersten)."}</small></div>`}` : ""}
+        <div class="f"><label class="t">${c.layout === "knopf" ? "Name" : "Titel"} <small>(optional)</small></label><input type="text" data-k="${c.layout === "knopf" ? "name" : "title"}" value="${esc((c.layout === "knopf" ? c.name || c.title : c.title) || "")}" placeholder="${what === "room" ? "Name des Raums" : what === "flow" ? "Name des Ablaufs" : what === "multi" ? "z. B. Erdgeschoss" : "HomeRhythm"}"></div>
         ${one ? `
         <div class="f"><label class="t">Größe</label><div class="segs">${seg("layout", "knopf", "Knopf (Kachel)", layout)}${seg("layout", "compact", "Kompakt (eine Zeile)", layout)}${seg("layout", "standard", "Standard", layout)}${seg("layout", "tablet", "Groß (Tablet)", layout)}</div></div>
         ${layout === "knopf" ? `
-        <div class="f"><label class="t">Symbol <small>(optional, mdi-Symbol statt Emoji)</small></label><input type="text" data-k="icon" value="${esc(c.icon || "")}" placeholder="z. B. mdi:sofa"></div>
+        ${isFlow ? "" : `<div class="f"><label class="t">Symbol <small>(optional, mdi-Symbol statt Emoji)</small></label><input type="text" data-k="icon" value="${esc(c.icon || "")}" placeholder="z. B. mdi:sofa"></div>`}
         <div class="f"><label class="t">Antippen öffnet <small>(optional)</small></label><input type="text" data-k="navigation_path" value="${esc(c.navigation_path || "")}" placeholder="z. B. /dashboard-haus/kueche">
-          <small>Mit Pfad: Fläche antippen wechselt dorthin, das Symbol öffnet das Bedien-Fenster. Ohne Pfad öffnet beides das Bedien-Fenster.</small></div>` : `
+          <small>Mit Pfad: Fläche antippen wechselt dorthin, das Symbol öffnet das Bedien-Fenster. Ohne Pfad öffnet beides das Bedien-Fenster.</small></div>` : isFlow ? "" : `
         <div class="f"><label class="t">+ / − Schritt</label><div class="segs">${seg("step", "0.5", "0,5 °C", String(c.step || 0.5))}${seg("step", "1", "1 °C", String(c.step || 0.5))}</div></div>
         <div class="f"><label class="t">Schnellwahl <small>(Reihenfolge mit ▲▼; bei „Kompakt“ nach Antippen des Namens)</small></label>
           ${quick.filter((k) => qAll.some(([x]) => x === k)).map((k, i, arr) => `<div class="q"><input type="checkbox" checked data-q="${k}"> ${esc(qAll.find(([x]) => x === k)[1])}
             <button data-up="${i}" ${i ? "" : "disabled"} title="nach oben">▲</button><button data-down="${i}" ${i < arr.length - 1 ? "" : "disabled"} title="nach unten">▼</button></div>`).join("")}
           ${qAll.filter(([k]) => !quick.includes(k)).map(([k, n]) => `<div class="q"><input type="checkbox" data-q="${k}"> ${esc(n)}</div>`).join("")}</div>`}` : `
-        <div class="f"><label class="t">Start-Reiter</label><select data-k="view"><option value="">wie in der Einrichtung</option>${[["overview", "Übersicht"], ["heat", "Heizung & Klima"], ["flows", "Abläufe"], ["devices", "Geräte"], ["radio", "Funk"]].map(([v, n]) => `<option value="${v}" ${c.view === v ? "selected" : ""}>${n}</option>`).join("")}</select></div>`}`;
+        <div class="f"><label class="t">Start-Reiter</label><select data-k="view"><option value="">wie in der Einrichtung</option>${(uiCur === "v3" ? [["house", "Haus"], ["setup", "Einrichtung"]] : [["overview", "Übersicht"], ["heat", "Heizung & Klima"], ["flows", "Abläufe"], ["devices", "Geräte"], ["radio", "Funk"]]).map(([v, n]) => `<option value="${v}" ${c.view === v ? "selected" : ""}>${n}</option>`).join("")}</select></div>`}`;
       const root = this.shadowRoot;
       root.querySelectorAll("select[data-k]").forEach((el) => el.addEventListener("change", () => this._set({ [el.dataset.k]: el.value })));
+      root.querySelectorAll("button[data-what]").forEach((el) => el.addEventListener("click", () => {  // 0.14.0
+        const to = el.dataset.what; if (to === what) return;
+        this._what = to;
+        const keep = to === "flow" ? { flow: c.flow || (Array.isArray(c.flows) && c.flows[0]) || undefined } : to === "multi" ? { flows: c.flows || (c.flow ? [c.flow] : []) } : {};
+        this._set({ room: undefined, area: undefined, flow: undefined, flows: undefined, view: undefined, ...(to === "all" ? { layout: undefined } : {}), ...keep });
+      }));
+      root.querySelectorAll("button[data-ui]").forEach((el) => el.addEventListener("click", () => this._set({ ui: el.dataset.ui || undefined, view: undefined })));
+      root.querySelectorAll("input[data-fm]").forEach((el) => el.addEventListener("change", () => {
+        const sel = new Set(c.flows || []); el.checked ? sel.add(el.dataset.fm) : sel.delete(el.dataset.fm);
+        this._set({ flows: flowsAll.map((x) => x.id).filter((x) => sel.has(x)) });
+      }));
       root.querySelectorAll("button[data-by]").forEach((el) => el.addEventListener("click", () => {
         const to = el.dataset.by; if (to === by) return;
         this._by = to;
