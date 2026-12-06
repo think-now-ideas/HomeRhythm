@@ -85,6 +85,17 @@ def room_entities(room: dict[str, Any]) -> list[str]:
     return [e for e in ents if e]
 
 
+_INTERNAL_WORDS = ("chip", "cpu", "core", "prozessor", "processor", "soc", "device_temperature", "gerätetemperatur", "geraetetemperatur")
+
+
+def _internal_temp(e: Any, st: Any) -> bool:
+    """0.12.7: interne Gerätewerte (z. B. Chip-Temperatur eines Zigbee-Sticks) – nie als Raumfühler anbieten."""
+    if e is not None and str(getattr(e, "entity_category", "") or "") in ("diagnostic", "config", "EntityCategory.DIAGNOSTIC", "EntityCategory.CONFIG"):
+        return True
+    text = " ".join(x for x in (e.entity_id if e else "", (st.attributes.get("friendly_name") if st else "") or "", getattr(e, "original_name", "") or "" if e else "") if x).lower()
+    return any(w in text for w in _INTERNAL_WORDS)
+
+
 def _num(v: Any) -> float | None:
     try:
         return float(v)
@@ -2114,6 +2125,7 @@ class HomeRhythmController:
                     and not e.disabled_by
                     and (e.device_class or e.original_device_class) in ("temperature", "humidity")
                     and self._area_of(e) == room["area_id"]
+                    and not _internal_temp(e, self.hass.states.get(e.entity_id))  # 0.12.7
                 ):
                     roles.setdefault(e.device_id, ("Sensor", e.entity_id))
         if hum := self.humidity_entity(room):
@@ -2662,6 +2674,8 @@ class HomeRhythmController:
         for eid in ids:
             st, e = self.hass.states.get(eid), ent_reg.async_get(eid)
             if e and (e.platform in skip_platforms or (e.device_id and e.device_id in climate_devices)):
+                continue
+            if _internal_temp(e, st):  # 0.12.7: Chip-/CPU-/Gerätetemperaturen sind keine Raumfühler
                 continue
             out.append({"entity_id": eid, "name": (st.attributes.get("friendly_name") if st else None) or eid,
                         "area_id": self._area_of(e) if e else None, "value": _num(st.state) if st else None,

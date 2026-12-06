@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.12.6";
+  const VERSION = "0.12.7";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -20,6 +20,54 @@
   };
   const MANUAL_MODES = [["next", "bis zum nächsten Wechsel im Plan"], ["30", "30 Minuten"], ["60", "1 Stunde"], ["120", "2 Stunden"], ["240", "4 Stunden"]];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+  // 0.12.7: Inhalt abgleichen statt ersetzen. Bisher ersetzte jede Aktualisierung (alle ~30 s und bei jeder Änderung)
+  // den ganzen Inhalt per innerHTML: Grafiken verschwanden kurz, die Karte wurde kürzer, Safari (iPad) sprang nach
+  // oben. Jetzt bleiben unveränderte Knoten stehen – Scrollposition, Fokus, Grafiken und offene Felder bleiben.
+  const _tpl = document.createElement("template");
+  function morph(target, html) {
+    if (target._hrHtml === html && target.firstChild) return;  // nichts geändert
+    target._hrHtml = html;
+    if (!target.firstChild) { target.innerHTML = html; return; }
+    _tpl.innerHTML = html;
+    morphChildren(target, _tpl.content, target.getRootNode());
+  }
+  const sameNode = (a, b) => a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && (a.id || "") === (b.id || "")
+    && (a.dataset.room || "") === (b.dataset.room || "") && (a.dataset.v || "") === (b.dataset.v || "")));
+  function morphChildren(from, to, root) {
+    let f = from.firstChild, t = to.firstChild;
+    while (t) {
+      const tn = t.nextSibling;
+      if (!f) from.appendChild(t);
+      else if (sameNode(f, t)) { morphNode(f, t, root); f = f.nextSibling; }
+      else {
+        // Ein passender Knoten kommt gleich danach (z. B. eine Zeile wurde eingefügt/entfernt)? Dann nur einfügen.
+        const nf = f.nextSibling;
+        if (nf && sameNode(nf, t) && !(t.nextSibling && sameNode(f, t.nextSibling))) { from.removeChild(f); morphNode(nf, t, root); f = nf.nextSibling; }
+        else from.insertBefore(t, f);
+      }
+      t = tn;
+    }
+    while (f) { const n = f.nextSibling; from.removeChild(f); f = n; }
+  }
+  function morphNode(f, t, root) {
+    if (f.nodeType !== 1) { if (f.nodeValue !== t.nodeValue) f.nodeValue = t.nodeValue; return; }
+    const focused = root && root.activeElement === f;
+    for (const a of Array.from(f.attributes)) if (!t.hasAttribute(a.name)) f.removeAttribute(a.name);
+    for (const a of Array.from(t.attributes)) if (f.getAttribute(a.name) !== a.value) f.setAttribute(a.name, a.value);
+    const tag = f.tagName;
+    if (tag === "INPUT") {
+      if (!focused) { if (f.type === "checkbox" || f.type === "radio") f.checked = t.checked; else if (f.value !== t.value) f.value = t.value; }
+      return;
+    }
+    if (tag === "TEXTAREA") { if (!focused && f.value !== t.value) f.value = t.value; return; }
+    // Verlaufsgrafik: wird nachträglich eingehängt (nicht Teil des HTML) – stehen lassen
+    if (f.classList.contains("hist")) return;
+    if (f.shadowRoot && !t.firstChild) return;  // HA-Element mit eigenem Inhalt
+    const want = tag === "SELECT" ? Array.from(t.options).findIndex((o) => o.selected) : -1;  // vor dem Abgleich merken (Knoten wandern)
+    morphChildren(f, t, root);
+    if (tag === "SELECT" && !focused && want >= 0 && f.selectedIndex !== want) f.selectedIndex = want;
+  }
   /** Angelernte Taste lesbar (Signatur aus der Integration, siehe controls.py). */
   const sigLabel = (sig) => {
     const [kind, ent, ...rest] = String(sig).split(":"); const val = rest.join(":");
@@ -1197,45 +1245,45 @@
       const card = main.parentElement;
       if (card) { card.classList.toggle("rcmode", this._roomMode); card.classList.toggle("knopf", this._knopf); }
       this.toggleAttribute("knopf", this._knopf);
-      if (this._error) { main.innerHTML = this._knopf ? `<div class="kmiss" title="${esc(this._error)}">keine Verbindung …</div>` : `<div class="empty">${esc(this._error)}</div>`; return; }
-      if (!this._data) { main.innerHTML = this._knopf ? `<div class="kmiss">Lade …</div>` : `<div class="empty">Lade …</div>`; return; }
+      if (this._error) { morph(main, this._knopf ? `<div class="kmiss" title="${esc(this._error)}">keine Verbindung …</div>` : `<div class="empty">${esc(this._error)}</div>`); return; }
+      if (!this._data) { morph(main, this._knopf ? `<div class="kmiss">Lade …</div>` : `<div class="empty">Lade …</div>`); return; }
       if (this._roomMode) {
         // `area:` ohne passenden Raum: kleine, unauffällige Zeile statt Fehlerkasten
-        if (!this._config.room && !this._rid) { main.innerHTML = `<div class="kmiss">kein Home-Rhythm-Raum</div>`; return; }
+        if (!this._config.room && !this._rid) { morph(main, `<div class="kmiss">kein Home-Rhythm-Raum</div>`); return; }
         // 0.10.0: UI v2 – bis die Datei geladen ist (oder wenn sie fehlt) die bisherige Raumkarte
         if (this._uiVersion() === "v2" && !this._v2Failed) {
-          if (HomeRhythmCard.prototype._v2RoomCardHtml) { main.innerHTML = this._v2RoomCardHtml(); return; }
+          if (HomeRhythmCard.prototype._v2RoomCardHtml) { morph(main, this._v2RoomCardHtml()); return; }
           this._loadV2();
         }
-        main.innerHTML = this._knopf ? this._knopfHtml() : this._roomCardHtml();
+        morph(main, this._knopf ? this._knopfHtml() : this._roomCardHtml());
         return;
       }
       // 0.10.0: UI v2 (eigene Datei, nachgeladen). Bis sie da ist: kurzer Hinweis; scheitert das Laden: UI v1.
       if (this._uiVersion() !== "v3") { const g = this.shadowRoot.getElementById("gdlg"); if (g && g.firstElementChild) g.innerHTML = ""; }  // Gas-Fenster gehört zu UI v3
       if (this._uiVersion() === "v3" && !this._v2Failed) {  // 0.12.0: UI v3 (im selben Modul wie UI v2)
-        if (HomeRhythmCard.prototype._v3Html) { this._tab = "overview"; main.innerHTML = this._v3Html({ WORDMARK, LOGO, COLORS, VERSION }); this._mountHistories(); if (this._v2After) this._v2After(); return; }
+        if (HomeRhythmCard.prototype._v3Html) { this._tab = "overview"; morph(main, this._v3Html({ WORDMARK, LOGO, COLORS, VERSION })); this._mountHistories(); if (this._v2After) this._v2After(); return; }
         this._loadV2();
-        main.innerHTML = `<div class="empty">Lade UI v3 …</div>`;
+        morph(main, `<div class="empty">Lade UI v3 …</div>`);
         return;
       }
       if (this._uiVersion() === "v2" && !this._v2Failed) {
-        if (HomeRhythmCard.prototype._v2Html) { main.innerHTML = this._v2Html(null, { WORDMARK, LOGO, COLORS, VERSION }); if (this._v2After) this._v2After(); return; }
+        if (HomeRhythmCard.prototype._v2Html) { morph(main, this._v2Html(null, { WORDMARK, LOGO, COLORS, VERSION })); if (this._v2After) this._v2After(); return; }
         this._loadV2();
-        main.innerHTML = `<div class="empty">Lade UI v2 …</div>`;
+        morph(main, `<div class="empty">Lade UI v2 …</div>`);
         return;
       }
       const tabs = [["overview", "Übersicht", "Übersicht"], ["heat", "Heizung & Klima", "Heizung"], ["flows", "Abläufe", "Abläufe"], ["devices", "Geräte", "Geräte"], ["radio", "Funk", "Funk"], ["setup", "Einrichtung", "Setup"]];
       const views = { overview: () => this._reqBanner() + this._headerHtml()
           + `<div class="ovgrid"><div class="ovleft" id="ovleft">${this._ovStateHtml()}</div><div class="ovright" id="ovright">${this._timelineHtml()}</div></div>`, heat: () => this._overviewHtml(),
         flows: () => this._flowsHtml(), devices: () => this._devicesHtml(), radio: () => this._radioTabHtml(), setup: () => this._setupHtml() };
-      main.innerHTML = `
+      morph(main, `
         <div class="top">
           <div class="title">${this._config.title ? `${LOGO}${esc(this._config.title)}` : WORDMARK}
             ${this._admin ? `<button class="gear" data-a="nav" data-v="/config/integrations/integration/home_rhythm" title="HomeRhythm in Home Assistant konfigurieren (Hausmodi, Energie)">⚙️</button>` : ""}
             ${this._uiSwitchHtml()}</div>
           <div class="tabs">${tabs.map(([k, n, sh]) => `<button data-a="tab" data-v="${k}" class="${this._tab === k ? "on" : ""}"><span class="l">${n}</span><span class="s">${sh}</span></button>`).join("")}</div>
         </div>
-        ${(views[this._tab] || views.overview)()}`;
+        ${(views[this._tab] || views.overview)()}`);
       this._mountHistories();
     }
 
@@ -1685,7 +1733,7 @@
       const evs = (r.events || []).map((e) => { const [c, x] = evText(e); return x ? `<div class="${c}"><small>${esc(this._rdClock(e.s))}</small>${esc(x)}</div>` : ""; }).join("");
       const why = (r.why || []).length ? `<div class="rdwhy ${lv}"><b>Warum ${lv === "r" ? "rot" : "gelb"}?</b> ${esc(r.why.join("; "))}.</div>` : "";
       const help = lv ? `<p class="hint" style="margin:0">Was hilft: näher an einen Zigbee-Router (Gerät mit Netzstrom, z. B. Zwischenstecker), Batterie prüfen, in Zigbee2MQTT auf der Netzwerkkarte nachsehen, über welchen Router das Gerät hängt.</p>` : "";
-      host.innerHTML = `<div class="ov" data-a="rdov"><div class="dlg rddlg" role="dialog" aria-modal="true" aria-label="Funk ${esc(t.name)}">
+      morph(host, `<div class="ov" data-a="rdov"><div class="dlg rddlg" role="dialog" aria-modal="true" aria-label="Funk ${esc(t.name)}">
         <header><h2>${esc(t.name)}</h2><button class="x" data-a="rdclose" aria-label="Schließen">✕</button></header>
         <div class="rdbody">
           <div class="hint">${esc(room.name)}${room.kind === "fritz" ? " · FRITZ!DECT meldet sich nur alle paar Minuten – bis 20 Min. Verzögerung sind dort normal." : ""}</div>
@@ -1699,7 +1747,7 @@
           <p class="hint" style="margin:0">Gezählt wird nur, was HomeRhythm selbst an dieses Thermostat sendet.</p>
         </div>
         <footer><button class="btn" data-a="more" data-v="${esc(t.entity_id)}">Thermostat öffnen</button><span class="sp"></span><button class="btn pri" data-a="rdclose">Schließen</button></footer>
-      </div></div>`;
+      </div></div>`);
     }
 
     _mismatch(room) {
@@ -2565,7 +2613,7 @@
       const q = this._q;
       if (!q) { host.innerHTML = ""; return; }
       const body = q.type === "room" ? this._qRoomHtml(q) : this._qFlowHtml(q);
-      host.innerHTML = `<div class="ov" data-a="qcancel"><div class="dlg qdlg" role="dialog" aria-modal="true">${body}</div></div>`;
+      morph(host, `<div class="ov" data-a="qcancel"><div class="dlg qdlg" role="dialog" aria-modal="true">${body}</div></div>`);  // 0.12.7: kein Springen
     }
 
     _qRoomHtml(q) {
@@ -4326,7 +4374,7 @@
       let step3;
       if (integ) step3 = `<div class="hint">Macht ${intName} selbst – hier nichts einzustellen.</div>`;
       else if (room.temp_source === "box") step3 = `<div class="hint">Macht die Fritz!Box – hier nichts einzustellen. Misst der Sensor zu viel oder zu wenig, dort einen Temperatur-Versatz einstellen.</div>`;
-      else if (room.kind === "direct" && room.temp_source === "sensors") step3 = `<div class="hint">HomeRhythm schickt den Raumwert ans Thermostat (bei jeder Änderung, spätestens alle 10 min) und stellt es auf externe Temperatur. Das Thermostat regelt dann selbst nach dem Raum – keine Korrektur nötig.</div>`;
+      else if (room.kind === "direct" && room.temp_source === "sensors") step3 = `<div class="hint">HomeRhythm schickt den Raumwert ans Thermostat (bei jeder Änderung, spätestens alle 30 min) und stellt es auf externe Temperatur. Das Thermostat regelt dann selbst nach dem Raum – keine Korrektur nötig.</div>`;
       else {
         const opts = [["none", "keine"], ["fixed", "fest"], ...(room.kind === "fritz" && room.temp_source === "sensors" ? [["observe", "beobachten"]] : [])];
         const cur = opts.some(([k]) => k === room.correction) ? room.correction : "none";

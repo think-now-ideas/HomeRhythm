@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.12.7
+- **Karte springt nicht mehr nach oben** (vor allem am iPad/iPhone in Einstellungen von Räumen und Abläufen). Bisher ersetzte jede Aktualisierung (etwa alle 30 s und bei jeder Änderung) den ganzen Inhalt: Grafiken verschwanden kurz, die Karte wurde kürzer, Safari verlor die Scrollposition. Jetzt gleicht die Karte nur ab, was sich geändert hat – Scrollposition, Eingaben, offene Auswahlen und Grafiken bleiben stehen; ohne Änderung passiert gar nichts. Gilt auch für die Fenster „Bedienen“ und „Funk“.
+- Raumsensoren: interne Gerätewerte (Chip-, CPU- und Gerätetemperaturen, z. B. eines Zigbee-Sticks; Diagnose-Entitäten) werden nicht mehr als Raumtemperatur angeboten.
+- Text im Raum-Editor: Der Raumwert wird spätestens alle 30 min gesendet (seit 0.12.6).
+
 ## 0.12.6
 - **Thermostat regelt nach dem eigenen Fühler, obwohl „extern“ eingestellt ist – wird jetzt erkannt und behoben** (Thermostat direkt mit Raumsensor). Typischer Fall: Ein Thermostat fällt auf seinen Fühler am Heizkörper zurück (z. B. 23,6 ° statt Raumwert 19,9 °), Zigbee2MQTT zeigt weiter „remote_temperature“ – das Ventil bleibt zu, der Raum kalt, obwohl HomeRhythm den Raumwert regelmäßig sendet. Den Wert erneut zu senden reicht dann nicht; die Quelle muss neu gesetzt werden.
   - Maßgeblich ist jetzt, was das Thermostat als **Ist** meldet, nicht die Anzeige der Quelle: weicht es ≥ 1 °C vom Raumwert ab (10 Min. lang), stellt HomeRhythm die Quelle erneut auf „extern“ (auch wenn HA das schon anzeigt) und sendet den Raumwert sofort; höchstens alle 15 Min.

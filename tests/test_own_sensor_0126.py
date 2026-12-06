@@ -189,3 +189,16 @@ async def test_resend_every_30_minutes_unchanged(hass, sonoff, freezer):
     n = len(_num_calls(calls))
     assert 3 <= n <= 4
     assert all(c[2]["value"] == 19.9 for c in _num_calls(calls))
+
+
+def test_internal_temperatures_not_offered():
+    """0.12.7: Chip-/CPU-Temperaturen (z. B. Zigbee-Stick) sind keine Raumfühler."""
+    from types import SimpleNamespace as NS
+    from custom_components.home_rhythm.controller import _internal_temp
+    st = lambda n: NS(attributes={"friendly_name": n})
+    ent = lambda eid, cat=None: NS(entity_id=eid, entity_category=cat, original_name=None)
+    assert _internal_temp(ent("sensor.stick_core_chip_temperatur"), st("Stick Core-Chip-Temperatur"))
+    assert _internal_temp(ent("sensor.stick_zigbee_chip_temperatur"), st("Stick Zigbee-Chip-Temperatur"))
+    assert _internal_temp(ent("sensor.x_temp", "diagnostic"), st("X Temperatur"))
+    assert not _internal_temp(ent("sensor.kueche_temperatur"), st("Küche Temperatur"))
+    assert not _internal_temp(ent("sensor.balkontuer_temperatur"), st("Balkontür Temperatur"))
