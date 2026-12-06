@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.13.0";
+export const V2_VERSION = "0.13.1";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -251,6 +251,11 @@ const CSS3 = `
   .v3 .v3exp{padding:8px 12px 12px 52px;border-bottom:1px solid var(--v2line);background:var(--v2soft)}
   .v3.narrow .v3exp{padding:8px}
   .v3 .v3exp .actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  /* 0.13.1: Schalter aktiv/pausiert in UI v3 (aufgeklappte Zeile liegt unter .v3, der Editor unter .v2) – große Tippfläche */
+  .v3fsw .fsw{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:4px 14px;margin:0;border:1px solid var(--divider-color,#e3e5e8);border-radius:20px;background:var(--card-background-color,#fff);font-size:14px;color:var(--primary-text-color);cursor:pointer;white-space:nowrap}
+  .v3fsw .fsw input{width:18px;height:18px;margin:0}
+  .v3fsw .himp.fsw{border:1px dashed #faaf40;background:rgba(250,175,64,.1);font:inherit;font-size:14px}
+  .v2 .fzst{margin-top:12px;padding-top:10px;border-top:1px dashed var(--v2line)}.v2 .fzst .vhint{margin-top:6px}
   .v3 .v3wk{display:grid;grid-template-columns:28px 1fr;gap:3px 8px;align-items:center;font-size:12px;color:var(--v2sub);max-width:760px}
   .v3 .v3wk .wb{height:12px;border-radius:4px} .v3 .v3wk .td{color:var(--primary-color);font-weight:700}
   .v3 .v3ax{display:flex;justify-content:space-between;font-size:11px;color:var(--v2sub);margin-left:36px;max-width:724px}
@@ -1432,7 +1437,7 @@ const M = {
     return `<button data-a="v2flow" data-v="${esc(x.id)}" class="${x.id === st.flow ? "on" : ""}" style="${x.enabled && !x.wait ? "" : "opacity:.55"}"><span class="ic">${esc(x.icon || "")}</span><span class="rn">${esc(x.name)}</span>${tag && tag[0] === "r" ? `<span class="tag r">!</span>` : ""}</button>`;
   },
   /** Reiter Wann · Geräte · Mehr – Bausteine aus dem Ablauf-Editor von UI v1. */
-  _v2FTab(it, f, tab) {
+  _v2FTab(it, f, tab, v3 = false) {
     const plan = f.type === "plan", meta = this._data.flows.meta, P = this._flowParts();
     if (tab === "dev") return `<div class="v2set"><div class="v2box" style="grid-column:1/-1"><h3>Geräte <small class="vhint">einzeln oder automatisch über Bereich / Etage / Label</small></h3>${P.devTags}</div></div>`;
     if (tab === "more") {
@@ -1441,7 +1446,8 @@ const M = {
           <label>Symbol<input class="inp" value="${esc(f.icon || "")}" data-a="ffield" data-f="icon" maxlength="4"></label>
           <label>Name<input class="inp" value="${esc(f.name || "")}" data-a="ffield" data-f="name" maxlength="60"></label>
           ${plan ? `<label>Art<select class="inp" data-a="ffield" data-f="kind">${Object.entries(meta.kinds).map(([k, n]) => `<option value="${k}" ${f.kind === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}</div>
-          ${it && this._admin ? `<div class="btnrow" style="margin-top:10px"><button class="vbtn" data-a="fcopy" data-v="${esc(it.id)}">Kopieren</button><button class="vbtn" style="color:var(--v2err)" data-a="fdel">Löschen</button></div>` : ""}</div>
+          ${it && this._admin ? `<div class="btnrow" style="margin-top:10px"><button class="vbtn" data-a="fcopy" data-v="${esc(it.id)}">Kopieren</button><button class="vbtn" style="color:var(--v2err)" data-a="fdel">Löschen</button></div>` : ""}
+          ${v3 && it && this._admin ? `<div class="fzst"><div class="vhint">Zustand</div><span class="v3fsw">${this._v2FSwitch(it)}</span><div class="vhint">${(((this._data.ha_import || {}).flows || {})[it.id] || {}).st === "ruht" ? "„Übernehmen …“ schaltet HomeRhythm an und die alte HA-Automation aus (nicht gelöscht)." : "Wirkt sofort – ohne Speichern."}</div></div>` : ""}</div>
         ${plan ? `<div class="v2box">${this._buttonHtml(f)}</div>` : ""}<div class="v2box">${P.nativeBox}</div>
         ${it ? `<div class="v2box" style="grid-column:1/-1"><h3>Protokoll</h3>${log.slice(0, 30).map((l) => `<div class="mrow" style="cursor:default"><span style="width:130px;flex:none">${esc(new Date(l.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }))}</span><span class="d">${esc(l.text)}</span><b>${l.kind === "bad" ? "✗" : "✓"}</b></div>`).join("") || `<div class="none">noch nichts</div>`}</div>` : ""}</div>`;
     }
@@ -1540,7 +1546,11 @@ const M = {
     const st = this._v2State(), ed = this._fedit;
     if (!ed || !ed.v2) return;
     try {
-      const res = await this._ws({ type: "home_rhythm/flow/save", flow: ed.flow });
+      // 0.13.1: aktiv/pausiert wird sofort geschaltet, nicht im Editor – beim Speichern den aktuellen Zustand nehmen,
+      // sonst setzt ein offener Editor einen inzwischen geänderten Zustand zurück
+      const cur = !ed.isNew && ((this._data.flows || {}).items || []).find((x) => x.id === ed.flow.id);
+      const flow = cur ? { ...ed.flow, enabled: cur.enabled } : ed.flow;
+      const res = await this._ws({ type: "home_rhythm/flow/save", flow });
       this._fedit = null; st.fsaveErr = ""; st.flow = res.id; st.fhist = {};
       await this._fetch();
       if (res.native_error) alert(`Gespeichert, aber automations.yaml konnte nicht geschrieben werden: ${res.native_error}`);
@@ -2399,7 +2409,7 @@ const M = {
         ${this._admin ? `<button class="btn pri" data-a="v3edit" data-v="r:${esc(room.id)}">✎ Bearbeiten</button>` : ""}
         <span class="sp"></span>${(room.climates || []).map((t) => `<button class="btn" data-a="more" data-v="${esc(t.entity_id)}">${(room.climates || []).length > 1 ? esc(t.name) : "Thermostat"} ⤴</button>`).join("")}</div></div>`;
   },
-  /** Aufgeklappter Ablauf: Woche, letzte Einträge, Knöpfe. */
+  /** Aufgeklappter Ablauf: Woche, letzte Einträge, Knöpfe; seit 0.13.1 auch Schalter aktiv/pausiert bzw. „Übernehmen …“ (nur Admin). */
   _v3FlowExp(it) {
     const plan = it.type === "plan", SC = { on: "#f5a623", off: "#d5d9de", open: "#f0c36d", closed: "#2a3a7a", pos: "#7fa7d9" };
     const lbl = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], today = (new Date(this._data.now).getDay() + 6) % 7;  // Woche ab Montag
@@ -2411,6 +2421,7 @@ const M = {
     const log = (it.log || []).slice(0, 3).map((l) => `<div class="hint">${esc(new Date(l.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }))} · ${esc(l.text)}</div>`).join("");
     return `<div class="v3exp">${plan ? `<div class="hint" style="margin-bottom:6px">${esc(it.cond_text ? `gilt nur wenn ${it.cond_text}` : "")}</div>` : `<div class="hint">${esc((it.trigger_texts || []).join(" · "))}</div>`}${week}${log}
       <div class="actions"><button class="btn" data-a="qflow" data-v="${esc(it.id)}">🎛 Bedienen</button>${plan ? `<button class="btn" data-a="fapply" data-v="${esc(it.id)}">Jetzt wie geplant</button>` : ""}
+        ${this._admin ? `<span class="v3fsw">${this._v2FSwitch(it)}</span>` : ""}
         ${this._admin ? `<button class="btn pri" data-a="v3edit" data-v="f:${esc(it.id)}">✎ Bearbeiten</button>` : ""}</div></div>`;
   },
 
@@ -2438,7 +2449,7 @@ const M = {
     return `<div class="v2 v3edit ${isNew ? "v3new" : ""}"><div class="v3ebar">${isNew ? "＋" : "✎"} <b>${isNew ? `Neu: ${esc(f.name || (plan ? "Zeitplan" : "Reaktion"))}` : `Bearbeiten: ${esc(it.name)}`}</b><span class="sp"></span>${dirty && !isNew ? `<span class="v3dirty">● geändert</span>` : ""}${err ? `<span class="v3err">${esc(err)}</span>` : ""}
         <button class="v3eb" data-a="v3cancel">Abbrechen</button><button class="v3eb pri" data-a="v3save" ${dirty ? "" : "disabled"}>${isNew ? "Anlegen" : "Speichern"}</button></div>
       <div class="rtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-a="v2ftab" data-v="${k}" class="${st.ftab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-      <div class="v3ebody">${this._datalists()}${this._v2FTab(it, f, st.ftab)}</div></div>`;
+      <div class="v3ebody">${this._datalists()}${this._v2FTab(it, f, st.ftab, true)}</div></div>`;
   },
 
   /** Klicks in UI v3 – vor den Klicks von UI v2 und v1. true = erledigt. */

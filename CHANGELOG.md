@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.13.1
+- **UI v3: Abläufe pausieren und wieder aktivieren.** Der Schalter „aktiv / pausiert“ fehlte bisher in UI v3 (es gab ihn nur in UI v1/v2). Jetzt steht er
+  - in der **aufgeklappten Ablauf-Zeile** neben „Bedienen“ und „Bearbeiten“ und
+  - im **Bearbeiten-Modus → Reiter „Mehr“ → Ablauf → Zustand**.
+  Er wirkt sofort, ohne Speichern. Nur für Administratoren.
+- Aus Home Assistant übernommene, noch ruhende Abläufe zeigen dort wie in UI v2 **„Übernehmen …“** (Bestätigung im Assistenten). Pausieren eines übernommenen, laufenden Ablaufs fragt wie bisher „Zurück zu Home Assistant?“.
+- Fix (UI v2 und v3): **Speichern im Ablauf-Editor setzt „aktiv / pausiert“ nicht mehr zurück**, wenn der Zustand geändert wurde, während der Editor offen war.
+- Entwurf: „v3 Pausieren, Entwurf 1“.
+
 ## 0.13.0
 - **Neu: Fenster & Türen je Raum** (Raum bearbeiten → Geräte → „Fenster & Türen“). Fenster- und Türkontakte des Bereichs ankreuzen (andere Bereiche einblendbar). Ist einer offen, heizt der Raum nicht:
   - **Verzögerung:** Heizung aus nach 0 s / 30 s / 1 / 2 / 5 min (Standard 1 min – kurz Lüften zählt nicht), wieder heizen 0 s / 30 s / 1 / 2 min nach dem Schließen (Standard 30 s). Die Zeitpunkte werden genau getroffen, nicht erst im Minutentakt.
