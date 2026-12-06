@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.14.1
+- **Tagesband auch bei Räumen – ein- und abwählbar** (Stufen in ihren Farben 0–24 Uhr, Strich für „jetzt“; wie bei den Abläufen). Von selbst ändert sich nichts:
+  - **Karten:** im Editor „Tagesband zeigen“ an/aus (YAML `timeline: true|false`). Ohne Angabe wie bisher: Raumkarten Kompakt/Standard ohne Band, Groß (Tablet) und Ablauf-Karten mit Band.
+  - **UI v3 Liste:** „⚙ Ansicht“ → Tagesband „bei Räumen“ (Standard aus) und „bei Abläufen“ (Standard an), je Gerät gemerkt.
+- **Sammelkarte „Mehrere“: Räume (Heizung) und Abläufe gemischt** – z. B. eine Karte „Wohnzimmer“ mit Heizung, Rollladen und Fernseher. Im Editor „Was zeigt die Karte?“ → **Mehrere** → Häkchen bei Räumen und Abläufen (YAML `rooms: [...]` und `flows: [...]`). Erst die Räume, dann die Abläufe; alle vier Größen, als Knopf ein Raster. −/+ und Schnellwahl wirken auf den Raum, bei dem getippt wurde.
+- **Neu: Zeitleisten-Karte** („Was zeigt die Karte?“ → **Zeitleiste**; YAML `timeline_card: list | bands | both`):
+  - **Liste „Heute“** wie die Spalte in UI v3 – Uhrzeit, Symbol, was passiert, Strich „jetzt“, Erledigtes aufklappbar; Eintrag antippen öffnet das Bedien-Fenster. **Bänder**: je Raum/Ablauf ein Tagesband übereinander, antippen zeigt, was um diese Zeit gilt. **Beides** kombiniert.
+  - **Auswahl:** Ein **Raum** bringt seine Heizung und alle Abläufe mit Geräten in seinem Bereich mit; im Baum lassen sich Heizung, einzelne Abläufe und einzelne Geräte **abwählen** (gemerkt wird nur Abgewähltes – neue Geräte im Raum erscheinen von selbst). **Weitere Abläufe** zusätzlich ankreuzen. Nichts gewählt = alles. Teilmengen stehen dabei („nur Stehlampe · 1 von 3“).
+  - **Zeitraum:** heute oder heute + morgen früh (bis 12 Uhr). YAML: `rooms`, `flows`, `exclude` (`room:<id>` = Heizung, `flow:<id>`, `dev:<ablauf>|<entität>`), `range: morning`.
+- UI v3 Liste: „✋ von Hand bis …“ bei Räumen mit Tag, wenn es nicht heute ist („bis morgen 17:21“).
+
 ## 0.14.0
 - **Neu: Ablauf-Karte fürs Dashboard** – ohne YAML einzurichten (Karte hinzufügen → „HomeRhythm“ → „Was zeigt die Karte?“ → **Ablauf** oder **Mehrere Abläufe**).
   - Vier Größen wie bei Räumen: **Knopf (Kachel)**, **Kompakt** (eine Zeile), **Standard**, **Groß (Tablet)**.

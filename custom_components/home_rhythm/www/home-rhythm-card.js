@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.14.0";
+  const VERSION = "0.14.1";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -961,7 +961,8 @@
 
     setConfig(config) { this._config = config || {}; if (config && config.view) this._tab = config.view; if (this._data) this._render(); }
     getCardSize() {
-      if (this._flowMode) { const n = this._fcIds.length; return this._knopf ? 1 : ({ knopf: n, compact: n + 1, tablet: 6 * n }[this._config.layout] || 3 * n + 1); }  // 0.14.0
+      if (this._tlMode) return 6;  // 0.14.1
+      if (this._flowMode) { const n = this._fcIds.length + this._fcRoomIds.length; return this._knopf ? 1 : ({ knopf: n, compact: n + 1, tablet: 6 * n }[this._config.layout] || 3 * n + 1); }  // 0.14.0
       return this._roomMode ? ({ compact: 1, knopf: 1, tablet: 7 }[this._config.layout] || 4) : 8;
     }
     /** Größe in Abschnitts-Ansichten (sections): 12 Spalten = volle Breite. */
@@ -981,17 +982,22 @@
     /** Raum der Karte: `room:` hat Vorrang, sonst der erste Home-Rhythm-Raum mit `area:` als Bereich. */
     get _rid() {
       const c = this._config || {};
+      if (this._flowMode) return this._rcRoom && this._fcRoomIds.includes(this._rcRoom) ? this._rcRoom : null;  // 0.14.1: zuletzt bedienter Raum der Sammelkarte
       if (c.room) return c.room;
       if (!c.area || !this._data) return null;
       const r = (this._data.rooms || []).find((x) => x.area_id === c.area);
       return r ? r.id : null;
     }
     /** 0.14.0: Ablauf-Karte (`flow:` = ein Ablauf, `flows:` = mehrere). */
-    get _flowMode() { const c = this._config || {}; return !this._roomMode && !!(c.flow || (Array.isArray(c.flows) && c.flows.length)); }
+    /** 0.14.1: Zeitleisten-Karte (`timeline_card: list | bands | both`). */
+    get _tlMode() { const c = this._config || {}; return !this._roomMode && ["list", "bands", "both"].includes(c.timeline_card); }
+    get _flowMode() { const c = this._config || {}; return !this._roomMode && !this._tlMode && !!(c.flow || (Array.isArray(c.flows) && c.flows.length) || (Array.isArray(c.rooms) && c.rooms.length)); }
+    /** 0.14.1: Räume der Sammelkarte „Mehrere“ (`rooms:`), gemischt mit `flows:`. */
+    get _fcRoomIds() { const c = this._config || {}; return this._flowMode && Array.isArray(c.rooms) ? c.rooms.map(String).slice(0, 30) : []; }
     /** Raum- oder Ablauf-Karte (kleine Karte fürs Dashboard statt der ganzen Ansicht). */
-    get _cardMode() { return this._roomMode || this._flowMode; }
-    get _fcIds() { const c = this._config || {}; return this._flowMode ? (c.flow ? [String(c.flow)] : c.flows.map(String)).slice(0, 30) : []; }
-    get _knopf() { return (this._roomMode || (this._flowMode && this._fcIds.length === 1)) && (this._config || {}).layout === "knopf"; }
+    get _cardMode() { return this._roomMode || this._flowMode || this._tlMode; }
+    get _fcIds() { const c = this._config || {}; return this._flowMode ? (c.flow ? [String(c.flow)] : (Array.isArray(c.flows) ? c.flows : []).map(String)).slice(0, 30) : []; }
+    get _knopf() { return (this._roomMode || (this._flowMode && this._fcIds.length === 1 && !this._fcRoomIds.length)) && (this._config || {}).layout === "knopf"; }
     static getStubConfig() { return {}; }
     static getConfigElement() { return document.createElement("home-rhythm-card-editor"); }
 
@@ -1088,7 +1094,10 @@
         if (this._rdlg) this._renderRadio();
         if (this._sim) this._loadSim();
         for (const id of this._open) this._loadPreview(id);
-        if (this._rid && this._config.layout === "tablet" && Date.now() - (this._rcPrevAt || 0) > 600000) { this._rcPrevAt = Date.now(); this._loadPreview(this._rid).then(() => this._render()); }
+        if (this._config.layout === "tablet" && Date.now() - (this._rcPrevAt || 0) > 600000) {  // 0.14.1: auch für Räume der Sammelkarte
+          const ids = this._flowMode ? this._fcRoomIds : this._rid ? [this._rid] : [];
+          if (ids.length) { this._rcPrevAt = Date.now(); Promise.all(ids.map((x) => this._loadPreview(x))).then(() => this._render()); }
+        }
         // Nach „Workday einrichten“: sobald der Sensor da ist, ohne weiteren Klick übernehmen
         const wd = this._data.requirements && this._data.requirements.items.workday;
         if (this._reqWdWait && this._admin && wd && wd.suggestion && wd.suggestion !== this._reqWdBefore) {
@@ -1255,6 +1264,13 @@
       this.toggleAttribute("knopf", this._knopf);
       if (this._error) { morph(main, this._knopf ? `<div class="kmiss" title="${esc(this._error)}">keine Verbindung …</div>` : `<div class="empty">${esc(this._error)}</div>`); return; }
       if (!this._data) { morph(main, this._knopf ? `<div class="kmiss">Lade …</div>` : `<div class="empty">Lade …</div>`); return; }
+      if (this._tlMode) {  // 0.14.1: Zeitleisten-Karte (Modul UI v2/v3)
+        if (HomeRhythmCard.prototype._tlHtml && !this._v2Failed) { morph(main, this._tlHtml()); return; }
+        if (this._v2Failed) { morph(main, `<div class="kmiss">Zeitleiste konnte nicht geladen werden</div>`); return; }
+        this._loadV2();
+        morph(main, `<div class="kmiss">Lade …</div>`);
+        return;
+      }
       if (this._flowMode) {  // 0.14.0: Ablauf-Karte (liegt im Modul von UI v2/v3)
         if (HomeRhythmCard.prototype._fcHtml && !this._v2Failed) { morph(main, this._fcHtml()); return; }
         if (this._v2Failed) { morph(main, `<div class="kmiss">Ablauf-Karte konnte nicht geladen werden</div>`); return; }
@@ -1542,7 +1558,9 @@
     }
 
     async _rcClick(a, v, t) {
+      if (this._flowMode && t && t.dataset && t.dataset.r && this._fcRoomIds.includes(t.dataset.r)) this._rcRoom = t.dataset.r;  // 0.14.1
       const id = this._rid;
+      if (!id) return false;
       if (a === "rcopen") { if (this._open.has(id)) this._open.delete(id); else { this._open.add(id); this._loadPreview(id); } this._render(); return true; }
       if (a === "rcclock") return true;
       if (a === "rcstep") {
@@ -2658,7 +2676,7 @@
           <div class="hint">Plan jetzt: ${esc(plan)}. ${room.temp_source === "sensors" || (room.room_temp && room.room_temp.value != null) ? "Du stellst die Raumtemperatur ein – HomeRhythm rechnet sie für das Thermostat um." : ""}</div>
           ${q.err ? `<div class="err">${esc(q.err)}</div>` : ""}
         </div>
-        <div class="qft"><button class="btn" data-a="qback" ${room.manual || q.dirty ? "" : "disabled"}>Zurück zum Plan</button>${this._knopf && !this._config.navigation_path ? "" : `<button class="linkbtn" data-a="qgo">Raum öffnen ›</button>`}<span class="sp"></span>
+        <div class="qft"><button class="btn" data-a="qback" ${room.manual || q.dirty ? "" : "disabled"}>Zurück zum Plan</button>${(this._knopf || this._flowMode || this._tlMode) && !this._config.navigation_path ? "" : `<button class="linkbtn" data-a="qgo">Raum öffnen ›</button>`}<span class="sp"></span>
           <button class="btn" data-a="qcancel">Abbrechen</button><button class="btn pri" data-a="qapply" ${q.dirty ? "" : "disabled"}>Übernehmen</button></div>`;
     }
 
@@ -2711,7 +2729,7 @@
             `<div class="hint">Der Zeitplan selbst bleibt unverändert.${it.hold ? ` Gerade von Hand bis ${esc(fmtTime(it.hold))}.` : ""}</div>` : `<div class="hint">Schaltet nur die Geräte – die Reaktion selbst wird nicht ausgelöst.</div>`}
           ${q.err ? `<div class="err">${esc(q.err)}</div>` : ""}
         </div>
-        <div class="qft">${it.type === "plan" ? `<button class="btn" data-a="qplan">Jetzt wie geplant setzen</button>` : ""}${this._flowMode && !this._config.navigation_path ? "" : `<button class="linkbtn" data-a="qgo">Ablauf öffnen ›</button>`}<span class="sp"></span>
+        <div class="qft">${it.type === "plan" ? `<button class="btn" data-a="qplan">Jetzt wie geplant setzen</button>` : ""}${(this._flowMode || this._tlMode) && !this._config.navigation_path ? "" : `<button class="linkbtn" data-a="qgo">Ablauf öffnen ›</button>`}<span class="sp"></span>
           <button class="btn" data-a="qcancel">Abbrechen</button><button class="btn pri" data-a="qapply" ${q.dirty ? "" : "disabled"}>Übernehmen</button></div>`;
     }
 
@@ -2789,7 +2807,7 @@
         case "qall": q.all = q.all === v ? null : v; q.devs = {}; q.dirty = true; this._renderQ(); return true;
         case "qdev": q.devs[v] = t.dataset.s; q.dirty = true; this._renderQ(); return true;
         case "qplan": await this._ws({ type: "home_rhythm/flow/apply", flow_id: q.id }); this._q = null; this._renderQ(); await this._fetch(); return true;
-        case "qgo": { const id = q.id, type = q.type; this._q = null; this._renderQ(); if (this._knopf || this._flowMode) { if (this._config.navigation_path) this._knopfNav(); return true; } if (this._uiVersion() === "v3" && this._v3State) { const s3 = this._v3State(); s3.tab = "house"; s3.open.add((type === "room" ? "r:" : "f:") + id); if (type === "room") this._loadPreview(id); this._render(); return true; } if (type === "room") { this._tab = "heat"; this._open.add(id); this._loadPreview(id); } else { this._tab = "flows"; this._flowOpen.add(id); } this._render(); return true; }
+        case "qgo": { const id = q.id, type = q.type; this._q = null; this._renderQ(); if (this._knopf || this._flowMode || this._tlMode) { if (this._config.navigation_path) this._knopfNav(); return true; } if (this._uiVersion() === "v3" && this._v3State) { const s3 = this._v3State(); s3.tab = "house"; s3.open.add((type === "room" ? "r:" : "f:") + id); if (type === "room") this._loadPreview(id); this._render(); return true; } if (type === "room") { this._tab = "heat"; this._open.add(id); this._loadPreview(id); } else { this._tab = "flows"; this._flowOpen.add(id); } this._render(); return true; }
         case "qapply": await this._qApply(); return true;
       }
       return false;
@@ -4640,6 +4658,11 @@
       if (!t) { if (this._pick && !e.target.closest(".epick")) this._closePick(); return; }
       const a = t.dataset.a, v = t.dataset.v;
       if (a === "uiset") { if (this._editor && this._editor.v2) this._editor = null; if (this._fedit && this._fedit.v2) this._fedit = null; this._setPref("ui", v); this._render(); return; }  // 0.10.0
+      if (this._tlMode && (a === "tldone" || a === "tlband")) {  // 0.14.1: Zeitleisten-Karte
+        if (a === "tldone") this._tlOpenDone = !this._tlOpenDone;
+        else { const r = t.getBoundingClientRect(); this._tlTip = this._tlTipFor ? this._tlTipFor(v, Math.max(0, Math.min(0.999, (e.clientX - r.left) / (r.width || 1)))) : ""; }
+        this._render(); return;
+      }
       if (a === "fcall" && this._flowMode) {  // 0.14.0: Ablauf-Karte „Alle an/aus/öffnen/schließen“ (flow/switch, wie das Bedien-Fenster)
         const [fid, act] = String(v).split("|");
         if (!this._fcIds.includes(fid) || !["on", "off", "open", "close"].includes(act)) return;
@@ -4885,14 +4908,42 @@
       const c = { ...this._config, ...patch };
       for (const k of Object.keys(c)) if (c[k] === undefined || c[k] === "" || c[k] === null) delete c[k];
       if (Array.isArray(c.flows) && !c.flows.length) delete c.flows;
-      if (!c.room && !c.area && !c.flow && !c.flows) { delete c.layout; delete c.quick; delete c.step; }
-      if (c.flow || c.flows) { delete c.quick; delete c.step; delete c.icon; }  // 0.14.0: Ablauf-Karte
-      if (c.room || c.area || c.flow || c.flows) delete c.view;
+      if (Array.isArray(c.rooms) && !c.rooms.length) delete c.rooms;
+      if (Array.isArray(c.exclude) && !c.exclude.length) delete c.exclude;
+      if (c.timeline_card) { delete c.layout; delete c.timeline; delete c.quick; delete c.step; delete c.icon; delete c.navigation_path; delete c.view; delete c.flow; delete c.room; delete c.area; }  // 0.14.1
+      else { delete c.exclude; delete c.range; }
+      if (!c.room && !c.area && !c.flow && !c.flows && !c.rooms) { delete c.layout; delete c.quick; delete c.step; }
+      if ((c.flow || c.flows) && !c.rooms) { delete c.quick; delete c.step; delete c.icon; }  // 0.14.0: Ablauf-Karte
+      if (c.room || c.area || c.flow || c.flows || c.rooms) delete c.view;
       if (c.layout !== "knopf") { delete c.navigation_path; delete c.icon; delete c.name; }
+      if (c.layout === "knopf" || (!c.room && !c.area && !c.flow && !c.flows && !c.rooms)) delete c.timeline;
       this._config = c;
       this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: c }, bubbles: true, composed: true }));
       this._render();
     }
+    /** 0.14.1: Editor der Zeitleisten-Karte – Baum je Raum (Heizung, Abläufe mit Geräten im Raum, einzelne Geräte). */
+    _tlEditorHtml(c, d, flowsAll) {
+      const rooms = c.rooms || [], flows = c.flows || [], ex = new Set(c.exclude || []), plans = flowsAll.filter((x) => x.type === "plan");
+      const inArea = (it, area) => (it.resolved || []).filter((x) => area && x.area_id === area);
+      const tree = (r) => {
+        const fl = plans.filter((it) => inArea(it, r.area_id).length);
+        return `<div class="tltree"><label class="q"><input type="checkbox" data-tlx="room:${esc(r.id)}" ${ex.has(`room:${r.id}`) ? "" : "checked"}> 🔥 Heizung</label>
+          ${fl.map((it) => { const ds = inArea(it, r.area_id), on = !ex.has(`flow:${it.id}`), n = (it.resolved || []).length;
+            return `<label class="q"><input type="checkbox" data-tlx="flow:${esc(it.id)}" ${on ? "checked" : ""}> ${esc(it.icon || "")} ${esc(it.name)}${n > ds.length ? ` <small>(${ds.length} von ${n} im Raum)</small>` : ""}</label>
+              ${on && ds.length > 1 ? `<div class="tltree">${ds.map((x) => `<label class="q"><input type="checkbox" data-tlx="dev:${esc(it.id)}|${esc(x.entity_id)}" ${ex.has(`dev:${it.id}|${x.entity_id}`) ? "" : "checked"}> ${esc(x.name)}</label>`).join("")}</div>` : ""}`; }).join("")}
+          ${r.area_id ? "" : `<small>Raum ohne Bereich – Abläufe kommen nicht automatisch mit.</small>`}</div>`;
+      };
+      const viaRoom = (it) => d.rooms.some((r) => rooms.includes(r.id) && inArea(it, r.area_id).length);
+      const seg = (attr, v, n, on) => `<button class="seg ${on ? "on" : ""}" data-${attr}="${v}">${n}</button>`;
+      return `<style>.tltree{margin-left:24px;border-left:2px solid var(--divider-color);padding-left:10px}.tltree small{color:var(--secondary-text-color)}</style>
+        <div class="f"><label class="t">Räume</label>${d.rooms.map((r) => `<label class="q"><input type="checkbox" data-tlr="${esc(r.id)}" ${rooms.includes(r.id) ? "checked" : ""}> <b>${esc(r.name)}</b></label>${rooms.includes(r.id) ? tree(r) : ""}`).join("")}
+          <small>Ein Raum bringt seine Heizung und die Abläufe mit Geräten im Raum. Alles darunter lässt sich einzeln abwählen; neue Geräte im Raum erscheinen von selbst.</small></div>
+        <div class="f"><label class="t">Weitere Abläufe</label>${flowsAll.map((x) => `<label class="q"><input type="checkbox" data-tlf="${esc(x.id)}" ${flows.includes(x.id) ? "checked" : ""}> ${esc(x.icon || "")} ${esc(x.name)}${!flows.includes(x.id) && viaRoom(x) ? " <small>· kommt über den Raum</small>" : ""}</label>`).join("")}
+          <small>Zusätzlich anzeigen, auch wenn die Geräte woanders sind. Nichts angekreuzt (weder Raum noch Ablauf) = alles.</small></div>
+        <div class="f"><label class="t">Darstellung</label><div class="segs">${seg("tlv", "list", "Liste „Heute“", c.timeline_card === "list")}${seg("tlv", "bands", "Bänder", c.timeline_card === "bands")}${seg("tlv", "both", "Beides", c.timeline_card === "both")}</div></div>
+        <div class="f"><label class="t">Zeitraum</label><div class="segs">${seg("tlrg", "today", "heute", c.range !== "morning")}${seg("tlrg", "morning", "heute + morgen früh", c.range === "morning")}</div></div>`;
+    }
+
     _render() {
       const c = this._config, d = this._data;
       if (!d) { this.shadowRoot.innerHTML = `<div style="padding:8px">${this._err ? esc(this._err) : "Lade Räume …"}</div>`; return; }
@@ -4901,7 +4952,7 @@
       const layout = c.layout || "standard";
       const by = this._by || (c.area && !c.room ? "area" : "room");
       // 0.14.0: Was zeigt die Karte? ganze Ansicht · Raum · Ablauf · mehrere Abläufe
-      const what = this._what || (Array.isArray(c.flows) ? "multi" : c.flow ? "flow" : c.room || c.area ? "room" : "all");
+      const what = this._what || (["list", "bands", "both"].includes(c.timeline_card) ? "tl" : Array.isArray(c.flows) || Array.isArray(c.rooms) ? "multi" : c.flow ? "flow" : c.room || c.area ? "room" : "all");
       const flowsAll = ((d.flows && d.flows.items) || []);
       const one = what !== "all";
       const isFlow = what === "flow" || what === "multi";
@@ -4922,11 +4973,12 @@
           .q button { font:inherit; border:none; background:none; cursor:pointer; color:var(--secondary-text-color); padding:0 4px; }
           small { color:var(--secondary-text-color); }
         </style>
-        <div class="f"><label class="t">Was zeigt die Karte?</label><div class="segs">${[["all", "Ganze Ansicht"], ["room", "Raum"], ["flow", "Ablauf"], ["multi", "Mehrere Abläufe"]].map(([k, n]) => `<button class="seg ${what === k ? "on" : ""}" data-what="${k}">${n}</button>`).join("")}</div></div>
+        <div class="f"><label class="t">Was zeigt die Karte?</label><div class="segs">${[["all", "Ganze Ansicht"], ["room", "Raum"], ["flow", "Ablauf"], ["multi", "Mehrere"], ["tl", "Zeitleiste"]].map(([k, n]) => `<button class="seg ${what === k ? "on" : ""}" data-what="${k}">${n}</button>`).join("")}</div></div>
         ${what === "flow" ? `<div class="f"><label class="t">Ablauf</label><select data-k="flow"><option value="">– bitte wählen –</option>${flowsAll.map((x) => `<option value="${esc(x.id)}" ${c.flow === x.id ? "selected" : ""}>${esc(x.icon || "")} ${esc(x.name)}${x.type === "react" ? " (Reaktion)" : ""}</option>`).join("")}</select>
           <small>Zeigt Ist | Soll wie in UI v3. Bedienen dürfen alle Benutzer.</small></div>` : ""}
-        ${what === "multi" ? `<div class="f"><label class="t">Abläufe</label>${flowsAll.map((x) => `<label class="q"><input type="checkbox" data-fm="${esc(x.id)}" ${(c.flows || []).includes(x.id) ? "checked" : ""}> ${esc(x.icon || "")} ${esc(x.name)}</label>`).join("")}
-          <small>Reihenfolge wie in HomeRhythm.</small></div>` : ""}
+        ${what === "multi" ? `<div class="f"><label class="t">Räume (Heizung)</label>${d.rooms.map((x) => `<label class="q"><input type="checkbox" data-rm="${esc(x.id)}" ${(c.rooms || []).includes(x.id) ? "checked" : ""}> ${esc(x.name)}</label>`).join("")}</div>
+          <div class="f"><label class="t">Abläufe</label>${flowsAll.map((x) => `<label class="q"><input type="checkbox" data-fm="${esc(x.id)}" ${(c.flows || []).includes(x.id) ? "checked" : ""}> ${esc(x.icon || "")} ${esc(x.name)}</label>`).join("")}
+          <small>Erst die Räume, dann die Abläufe – Reihenfolge wie in HomeRhythm.</small></div>` : ""}
         ${what === "all" ? `<div class="f"><label class="t">Oberfläche</label><div class="segs">${[["", "wie eingestellt"], ["v1", "UI v1"], ["v2", "UI v2"], ["v3", "UI v3"]].map(([k, n]) => `<button class="seg ${uiCur === k ? "on" : ""}" data-ui="${k}">${n}</button>`).join("")}</div>
           <small>Gilt, solange auf dem Gerät keine andere Oberfläche gewählt wurde.</small></div>` : ""}
         ${what === "room" ? `<div class="f"><label class="t">Raum wählen über</label><div class="segs"><button class="seg ${by === "room" ? "on" : ""}" data-by="room">Raum</button><button class="seg ${by === "area" ? "on" : ""}" data-by="area">Bereich</button></div></div>
@@ -4935,9 +4987,13 @@
           <small>Mit Raum: kleine Karte für ein Dashboard. Bedienen dürfen alle Benutzer, Einstellungen nur Administratoren.</small></div>` : `<div class="f"><label class="t">Bereich</label>
           <select data-k="area"><option value="">– ganze Home-Rhythm-Ansicht –</option>${areas.map((a) => `<option value="${esc(a.id)}" ${c.area === a.id ? "selected" : ""}>${esc(a.name)}${roomAreas.has(a.id) ? "" : " (kein Home-Rhythm-Raum)"}</option>`).join("")}</select>
           <small>${c.area ? (areaRoom ? `Zeigt den Home-Rhythm-Raum „${esc(areaRoom.name)}“.` : "Zu diesem Bereich gibt es keinen Home-Rhythm-Raum – die Karte zeigt nur eine kleine Zeile.") : "Die Karte sucht den Home-Rhythm-Raum mit diesem Bereich (bei mehreren den ersten)."}</small></div>`}` : ""}
-        <div class="f"><label class="t">${c.layout === "knopf" ? "Name" : "Titel"} <small>(optional)</small></label><input type="text" data-k="${c.layout === "knopf" ? "name" : "title"}" value="${esc((c.layout === "knopf" ? c.name || c.title : c.title) || "")}" placeholder="${what === "room" ? "Name des Raums" : what === "flow" ? "Name des Ablaufs" : what === "multi" ? "z. B. Erdgeschoss" : "HomeRhythm"}"></div>
-        ${one ? `
+        <div class="f"><label class="t">${c.layout === "knopf" ? "Name" : "Titel"} <small>(optional)</small></label><input type="text" data-k="${c.layout === "knopf" ? "name" : "title"}" value="${esc((c.layout === "knopf" ? c.name || c.title : c.title) || "")}" placeholder="${what === "room" ? "Name des Raums" : what === "flow" ? "Name des Ablaufs" : what === "multi" ? "z. B. Erdgeschoss" : what === "tl" ? "Heute" : "HomeRhythm"}"></div>
+        ${what === "tl" ? this._tlEditorHtml(c, d, flowsAll) : ""}
+        ${what === "tl" ? "" : one ? `
         <div class="f"><label class="t">Größe</label><div class="segs">${seg("layout", "knopf", "Knopf (Kachel)", layout)}${seg("layout", "compact", "Kompakt (eine Zeile)", layout)}${seg("layout", "standard", "Standard", layout)}${seg("layout", "tablet", "Groß (Tablet)", layout)}</div></div>
+        ${layout !== "knopf" ? (() => { const bandDef = isFlow || layout === "tablet", band = c.timeline === undefined ? bandDef : !!c.timeline;  // 0.14.1
+          return `<div class="f"><label class="t">Tagesband zeigen</label><div class="segs"><button class="seg ${band ? "on" : ""}" data-tl="1">an</button><button class="seg ${band ? "" : "on"}" data-tl="0">aus</button></div>
+          <small>Tagesplan 0–24 Uhr mit Strich für „jetzt“.</small></div>`; })() : ""}
         ${layout === "knopf" ? `
         ${isFlow ? "" : `<div class="f"><label class="t">Symbol <small>(optional, mdi-Symbol statt Emoji)</small></label><input type="text" data-k="icon" value="${esc(c.icon || "")}" placeholder="z. B. mdi:sofa"></div>`}
         <div class="f"><label class="t">Antippen öffnet <small>(optional)</small></label><input type="text" data-k="navigation_path" value="${esc(c.navigation_path || "")}" placeholder="z. B. /dashboard-haus/kueche">
@@ -4953,10 +5009,22 @@
       root.querySelectorAll("button[data-what]").forEach((el) => el.addEventListener("click", () => {  // 0.14.0
         const to = el.dataset.what; if (to === what) return;
         this._what = to;
-        const keep = to === "flow" ? { flow: c.flow || (Array.isArray(c.flows) && c.flows[0]) || undefined } : to === "multi" ? { flows: c.flows || (c.flow ? [c.flow] : []) } : {};
-        this._set({ room: undefined, area: undefined, flow: undefined, flows: undefined, view: undefined, ...(to === "all" ? { layout: undefined } : {}), ...keep });
+        const keep = to === "flow" ? { flow: c.flow || (Array.isArray(c.flows) && c.flows[0]) || undefined } : to === "multi" ? { flows: c.flows || (c.flow ? [c.flow] : []), rooms: c.rooms || (c.room ? [c.room] : []) } : to === "room" ? { room: (Array.isArray(c.rooms) && c.rooms[0]) || undefined } : {};
+        this._set({ room: undefined, area: undefined, flow: undefined, flows: undefined, rooms: undefined, view: undefined, timeline_card: to === "tl" ? "list" : undefined, exclude: undefined, range: undefined, ...(to === "all" ? { layout: undefined } : {}), ...keep });
       }));
+      root.querySelectorAll("button[data-tl]").forEach((el) => el.addEventListener("click", () => this._set({ timeline: el.dataset.tl === "1" })));  // 0.14.1
       root.querySelectorAll("button[data-ui]").forEach((el) => el.addEventListener("click", () => this._set({ ui: el.dataset.ui || undefined, view: undefined })));
+      // 0.14.1: Zeitleiste – Räume, Abwahl im Baum (nur Abgewähltes wird gemerkt), weitere Abläufe, Darstellung, Zeitraum
+      const setList = (key, v, on) => { const sel = new Set(c[key] || []); on ? sel.add(v) : sel.delete(v); return [...sel]; };
+      root.querySelectorAll("input[data-tlr]").forEach((el) => el.addEventListener("change", () => this._set({ rooms: d.rooms.map((x) => x.id).filter((x) => setList("rooms", el.dataset.tlr, el.checked).includes(x)) })));
+      root.querySelectorAll("input[data-tlf]").forEach((el) => el.addEventListener("change", () => this._set({ flows: flowsAll.map((x) => x.id).filter((x) => setList("flows", el.dataset.tlf, el.checked).includes(x)) })));
+      root.querySelectorAll("input[data-tlx]").forEach((el) => el.addEventListener("change", () => this._set({ exclude: setList("exclude", el.dataset.tlx, !el.checked) })));
+      root.querySelectorAll("button[data-tlv]").forEach((el) => el.addEventListener("click", () => this._set({ timeline_card: el.dataset.tlv })));
+      root.querySelectorAll("button[data-tlrg]").forEach((el) => el.addEventListener("click", () => this._set({ range: el.dataset.tlrg === "morning" ? "morning" : undefined })));
+      root.querySelectorAll("input[data-rm]").forEach((el) => el.addEventListener("change", () => {  // 0.14.1
+        const sel = new Set(c.rooms || []); el.checked ? sel.add(el.dataset.rm) : sel.delete(el.dataset.rm);
+        this._set({ rooms: d.rooms.map((x) => x.id).filter((x) => sel.has(x)) });
+      }));
       root.querySelectorAll("input[data-fm]").forEach((el) => el.addEventListener("change", () => {
         const sel = new Set(c.flows || []); el.checked ? sel.add(el.dataset.fm) : sel.delete(el.dataset.fm);
         this._set({ flows: flowsAll.map((x) => x.id).filter((x) => sel.has(x)) });

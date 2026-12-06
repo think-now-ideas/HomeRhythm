@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.14.0";
+export const V2_VERSION = "0.14.1";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -254,6 +254,7 @@ const CSS3 = `
   .v3 .v3dev .dot{width:9px;height:9px;border-radius:50%}
   .v3 .v3dvbox{border-left:4px solid #e8772e;background:var(--card-background-color);border-radius:6px;padding:8px 12px;margin:0 0 8px;font-size:13.5px} .v3 .v3dvbox.a{border-color:#7b61c9}
   @media (max-width: 700px){.v3 .ovr2.fl.v3f{grid-template-columns:36px minmax(0,1fr) 58px 52px 10px}.v3 .ovr2.fl.v3f .fx2{grid-column:2/-1}}
+  .v3 .ovr2 .why:has(.mbar){flex-wrap:wrap;row-gap:3px}.v3 .ovr2 .why .mbar{flex-basis:100%}  /* 0.14.1: Tagesband bei Räumen */
   .v3 .v3r.open{background:var(--v2soft)}
   .v3 .v3r.v3hl{box-shadow:inset 4px 0 0 var(--primary-color);background:rgba(3,169,244,.10)}
   .v3 .v3bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 6px}
@@ -310,6 +311,7 @@ const FCSS = `
   .fc .fcerr{color:var(--v2err);font-size:13px;padding:4px 0}
   .fc .fcoff{opacity:.55}
   .fc .fcrow{display:grid;grid-template-columns:40px minmax(0,1fr) 64px 56px minmax(0,1.5fr);gap:4px 10px;align-items:center;padding:6px 0;cursor:pointer}
+  .fc .fcitem+.fcitem{border-top:1px solid var(--v2line);margin-top:4px;padding-top:6px}
   .fc .fcrow+.fcrow,.fc .fcstd+.fcstd,.fc .fctab+.fctab{border-top:1px solid var(--v2line);margin-top:4px;padding-top:8px}
   .fc .fcnm{display:flex;flex-direction:column;min-width:0}.fc .fcnm b{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fc .fcnm small{font-size:12px;color:var(--v2sub)}
   .fc .fcnum{display:flex;flex-direction:column;align-items:flex-end;font-weight:500;white-space:nowrap}.fc .fcnum small{font-size:11px;color:var(--v2sub);font-weight:400}
@@ -332,7 +334,7 @@ const FCSS = `
   .fc .v3ax{display:flex;justify-content:space-between;font-size:11px;color:var(--v2sub);margin-top:2px}
   .fc .fcico{width:40px;height:40px;font-size:22px;display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer;justify-self:center} .fc span.fcico{cursor:default}
   .fc .fcth .fcico{width:52px;height:52px;font-size:30px}
-  .fc .fcwhy{flex-direction:row;align-items:center;gap:8px}.fc .fclvl{flex:none;color:#fff;font-size:12px;padding:2px 9px;border-radius:11px}
+  .fc .fcwhy{flex-direction:row;align-items:center;gap:4px 8px;flex-wrap:wrap}.fc .fcwhy .mbar{flex-basis:100%}.fc .fclvl{flex:none;color:#fff;font-size:12px;padding:2px 9px;border-radius:11px}
   .fc .fcth .sp{flex:1}
   .fc .fcq{font:inherit;font-size:14px;border:1px solid var(--v2line);background:var(--card-background-color);color:var(--primary-text-color);border-radius:16px;padding:7px 12px;min-height:40px;cursor:pointer}.fc .fcq.on{border-color:var(--primary-color);color:var(--primary-color)}
   .fc .fcpm{width:44px;height:44px;border-radius:50%;border:1px solid var(--v2line);background:var(--card-background-color);color:var(--primary-text-color);font-size:22px;line-height:1;cursor:pointer}.fc .fcpm.big{width:56px;height:56px;font-size:28px}
@@ -344,6 +346,23 @@ const FCSS = `
     .fc .fcrow>.v3fi,.fc .fcrow>.fcico{grid-area:i}.fc .fcrow>.fcnm{grid-area:n}.fc .fcrow>.fcnum:nth-of-type(2){grid-area:a}.fc .fcrow>.fcnum:nth-of-type(3){grid-area:b}.fc .fcrow>.fcfx{grid-area:x}
     .fc .fcin{padding-left:0}
   }
+`;
+/** 0.14.1: Zeitleisten-Karte */
+const TLCSS = `
+  .tl .tlhd{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}.tl .tlhd b{font-size:16px;flex:1}.tl .tlhd small{color:var(--v2sub)}
+  .tl .tldone{font:inherit;font-size:13px;color:var(--primary-color);background:none;border:0;cursor:pointer;padding:4px 0 4px 64px;min-height:32px}
+  .tl .tlnow{display:flex;align-items:center;gap:8px;color:var(--error-color,#d93025);font-size:13px;font-weight:600;margin:4px 0}.tl .tlnow hr{flex:1;border:0;border-top:2px solid var(--error-color,#d93025);margin:0}
+  .tl .tlev{display:grid;grid-template-columns:52px 12px minmax(0,1fr);gap:8px;align-items:center;margin:5px 0}
+  .tl .tlev .t{font-weight:600;text-align:right;font-variant-numeric:tabular-nums;display:flex;flex-direction:column;line-height:1.1}.tl .tlev .t small{font-weight:400;font-size:11px;color:var(--v2sub)}
+  .tl .tlev .dot{width:10px;height:10px;border-radius:50%;background:#f5a623}.tl .tlev .dot.h{background:#e07b39}
+  .tl .tlev .b{display:flex;align-items:center;gap:10px;background:var(--v2soft);border:0;border-radius:10px;padding:7px 10px;text-align:left;font:inherit;color:inherit;cursor:pointer;min-height:44px;width:100%}
+  .tl .tlev .b .emo{font-size:20px}.tl .tlev .tx{display:flex;flex-direction:column;min-width:0}.tl .tlev .tx b{font-weight:500;font-size:14.5px}.tl .tlev .tx small{font-size:12.5px;color:var(--v2sub);overflow:hidden;text-overflow:ellipsis}
+  .tl .tlev.past{opacity:.55}.tl .tlev.past .dot{background:var(--v2sub)}
+  .tl .tlsep{height:1px;background:var(--v2line);margin:10px 0}
+  .tl .tlbands{display:grid;grid-template-columns:minmax(80px,140px) minmax(0,1fr);gap:6px 10px;align-items:center}
+  .tl .tlbands .n{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tl .tlb{cursor:pointer;display:block}.tl .tlb .mbar{height:14px}
+  .tl .tltip{font-size:13px;color:var(--v2sub);margin-top:6px;min-height:18px}
 `;
 
 /** Methoden, die auf HomeRhythmCard.prototype gelegt werden (Präfix _v2). */
@@ -672,6 +691,17 @@ const M = {
     const n = new Date(this._data.now), pos = (n.getHours() * 60 + n.getMinutes()) / 1440 * 100;
     const pv = this._v2Prev() ? `<s class="pv" style="left:${this._selMin() / 1440 * 100}%"></s>` : "";
     return `<div class="mini">${out}${this._v2Prev() && this._tlDay() !== isoDate(n) ? "" : `<s style="left:${pos}%"></s>`}${pv}</div>`;
+  },
+  /** 0.14.1: Tagesband eines Raums wie bei Abläufen (Stufenfarben je Viertelstunde aus day_states, Strich bei `min`). */
+  _v3RoomStrip(ds, id, min) {
+    if (!ds || !ds.slots || !ds.rooms) return "";
+    const idx = ds.rooms.filter((x) => !x.paused).findIndex((x) => x.id === id);
+    if (idx < 0) return "";
+    const COL = (this._v2Shared || {}).COLORS || this.constructor.__hrColors || {}, stops = [];
+    const lv = (q) => { const sl = ds.slots[q] && ds.slots[q].r[idx]; return sl ? (sl[2] === "off" ? "aus" : sl[6] ? "hand" : sl[0]) : "aus"; };
+    let a = 0;
+    for (let q = 1; q <= 96; q++) if (q === 96 || lv(q) !== lv(a)) { stops.push(`${COL[lv(a)] || "#888"} ${(a / 96 * 100).toFixed(2)}% ${(q / 96 * 100).toFixed(2)}%`); a = q; }
+    return `<span class="mbar" style="background:linear-gradient(to right, ${stops.join(", ")})"><i style="left:${(min / 1440 * 100).toFixed(2)}%"></i></span>`;
   },
   /** 0.11.4: Vorschau weicht vom jetzigen Stand ab (Stufe oder Soll)? */
   _v2RChg(r, v) {
@@ -1722,6 +1752,11 @@ const M = {
     if (!room) return this._knopf ? `<div class="kmiss">kein Home-Rhythm-Raum</div>` : `<div class="empty">Raum „${esc(id)}“ nicht gefunden – Karte bearbeiten und Raum wählen.</div>`;
     if (this._knopf) return this._v2KnopfHtml(room);
     const layout = ["compact", "tablet"].includes(c.layout) ? c.layout : "standard";
+    return `<style>${CSS3}${FCSS}</style><div class="v3 fc fc-${layout}">${this._rc3Body(room, layout, c.title, false)}</div>`;
+  },
+  /** 0.14.1: Inhalt einer Raumkarte (auch in der Sammelkarte „Mehrere“: `multi` = Knöpfe tragen data-r, Nachfrage nur beim gewählten Raum). */
+  _rc3Body(room, layout, title, multi) {
+    const id = room.id, c = this._config, dr = multi ? ` data-r="${esc(id)}"` : "";
     const r = room.result || {}, cl = room.climate || {}, COL = (this._v2Shared || {}).COLORS || {};
     const noHeat = !(room.climates || []).length, can = !noHeat && room.enabled;
     const win = room.window_state && room.window_state.active;
@@ -1730,33 +1765,36 @@ const M = {
     const ist = room.room_temp && room.room_temp.value != null ? room.room_temp.value : cl.current_temperature;
     const soll = !room.enabled ? "–" : off ? "aus" : `${num(pend != null ? pend : r.temperature)} °`;
     const [ico, icoT] = this._icon(room), m = room.manual;
+    const nn = new Date(this._data.now), nowMin = nn.getHours() * 60 + nn.getMinutes();
     const lvl = win ? "fenster" : m ? "hand" : off ? "aus" : (r.level || "aus");
     const lvlName = win ? "🪟 Fenster" : m ? "Hand" : off ? "aus" : (r.level_name || r.level || "");
     const line = !room.enabled ? "pausiert – HomeRhythm steuert nicht" : noHeat ? "keine Heizung" : win ? this._winText(room)
       : m ? `✋ von Hand bis ${hmDay(m.until, this._data.now)}` : `${r.reason || ""}${r.until ? ` · bis ${hmDay(r.until, this._data.now)}` : ""}${r.next_level_name ? `, dann ${r.next_level_name}` : ""}`;
     const chip = room.enabled && !noHeat ? `<span class="fclvl" style="background:${win ? "#1f6fa3" : COL[lvl] || "#888"}">${esc(lvlName)}</span>` : "";
     const icoBtn = noHeat ? `<span class="fcico">${ico}</span>` : `<button class="fcico icob" data-a="qroom" data-v="${esc(id)}" title="${esc(icoT)} – antippen: bedienen">${ico}</button>`;
-    const name = c.title || room.name;
-    const row = `<div class="fcrow ${room.enabled ? "" : "fcoff"}" data-a="knav" role="button" tabindex="0">${icoBtn}
+    const name = title || room.name;
+    const row = `<div class="fcrow ${room.enabled ? "" : "fcoff"}" ${multi ? `data-a="qroom" data-v="${esc(id)}"` : `data-a="knav"`} role="button" tabindex="0">${icoBtn}
       <span class="fcnm"><b>${esc(name)}</b><small>${esc(((this._data.areas || []).find((x) => x.id === room.area_id) || {}).name || "Raum")}</small></span>
       <span class="fcnum"><b>${num(ist)} °</b><small>Ist</small></span><span class="fcnum"><b>${esc(soll)}</b><small>Soll</small></span>
-      <span class="fcfx fcwhy">${chip}<small>${esc(line)}</small></span></div>`;
-    const quick = can ? this._rcQuick().map((k) => `<button class="fcq ${this._rcAsk === k ? "on" : ""}" data-a="rcq" data-v="${k}">${esc(this._rcQuickName(k))}</button>`).join("") : "";
+      <span class="fcfx fcwhy">${chip}<small>${esc(line)}</small>${c.timeline === true ? this._v3RoomStrip(this._v2Day(isoDate(new Date(this._data.now))), id, nowMin) : ""}</span></div>`;
+    const quick = can ? this._rcQuick().map((k) => `<button class="fcq ${this._rcAsk === k && (!multi || this._rcRoom === id) ? "on" : ""}" data-a="rcq" data-v="${k}"${dr}>${esc(this._rcQuickName(k))}</button>`).join("") : "";
     const extra = can ? `<button class="fcq" data-a="qroom" data-v="${esc(id)}">Gilt bis …</button>${m ? `<button class="fcq" data-a="clear" data-v="${esc(id)}">↩ Zurück zum Plan</button>` : ""}` : "";
-    const pm = (sign, cls) => `<button class="fcpm ${cls || ""}" data-a="rcstep" data-v="${sign}" aria-label="${sign > 0 ? "wärmer" : "kälter"}">${sign > 0 ? "+" : "−"}</button>`;
-    const ask = this._rcAsk ? this._rcAskHtml() : "";
-    const style = `<style>${CSS3}${FCSS}</style>`;
-    if (layout === "compact") return `${style}<div class="v3 fc fc-compact">${row}${ask}</div>`;
+    const pm = (sign, cls) => `<button class="fcpm ${cls || ""}" data-a="rcstep" data-v="${sign}"${dr} aria-label="${sign > 0 ? "wärmer" : "kälter"}">${sign > 0 ? "+" : "−"}</button>`;
+    const ask = this._rcAsk && (!multi || this._rcRoom === id) ? this._rcAskHtml() : "";
+    if (layout === "knopf") {  // nur in der Sammelkarte: Raster aus Raumknöpfen
+      return `<div class="kn fckn ${room.enabled ? "" : "fcoff"}" data-a="qroom" data-v="${esc(id)}" role="button" tabindex="0">${icoBtn}<div class="ktx"><div class="kname"><span class="kn1">${esc(name)}</span></div><div class="kline">${num(ist)} ° → ${esc(soll)}${m ? ` · ✋ bis ${esc(hmDay(m.until, this._data.now))}` : r.until ? ` · bis ${esc(hmDay(r.until, this._data.now))}` : ""}</div></div></div>`;
+    }
+    if (layout === "compact") return `${row}${ask}`;
     if (layout === "standard") {
-      return `${style}<div class="v3 fc fc-standard"><div class="fcstd">${row}<div class="fcin">${can ? `<div class="fcacts fcrc">${pm(-1)}<b class="fcv">${esc(soll)}</b>${pm(1)}${quick}${extra}</div>` : ""}${ask}</div></div></div>`;
+      return `<div class="fcstd">${row}<div class="fcin">${can ? `<div class="fcacts fcrc">${pm(-1)}<b class="fcv">${esc(soll)}</b>${pm(1)}${quick}${extra}</div>` : ""}${ask}</div></div>`;
     }
     const today = ((this._previews || {})[id] || []).find((x) => x.today);
     const n = new Date(this._data.now), pos = ((n.getHours() * 60 + n.getMinutes()) / 1440 * 100).toFixed(2);
-    const bar = today && today.slots && today.slots.length ? `<div class="fcday"><small>Heute</small><span class="mbar" style="background:linear-gradient(to right, ${today.slots.map((l, i, a) => `${COL[l] || "#888"} ${(i / a.length * 100).toFixed(2)}% ${((i + 1) / a.length * 100).toFixed(2)}%`).join(", ")})"><i style="left:${pos}%"></i></span><div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>` : "";
-    return `${style}<div class="v3 fc fc-tablet"><div class="fctab ${room.enabled ? "" : "fcoff"}"><div class="fcth">${icoBtn}<b>${esc(name)}</b><span class="sp"></span>${chip}</div>
+    const bar = c.timeline !== false && today && today.slots && today.slots.length ? `<div class="fcday"><small>Heute</small><span class="mbar" style="background:linear-gradient(to right, ${today.slots.map((l, i, a) => `${COL[l] || "#888"} ${(i / a.length * 100).toFixed(2)}% ${((i + 1) / a.length * 100).toFixed(2)}%`).join(", ")})"><i style="left:${pos}%"></i></span><div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>` : "";
+    return `<div class="fctab ${room.enabled ? "" : "fcoff"}"><div class="fcth">${icoBtn}<b>${esc(name)}</b><span class="sp"></span>${chip}</div>
       <div class="fcbig"><div class="fcnum"><b>${num(ist)} °</b><small>Ist</small></div><div class="fcnum"><b>${esc(soll)}</b><small>Soll</small></div></div>
       <div class="fcline">${esc(line)}</div>
-      ${can ? `<div class="fcacts">${pm(-1, "big")}${pm(1, "big")}</div><div class="fcacts">${quick}${extra}</div>` : ""}${ask}${bar}</div></div>`;
+      ${can ? `<div class="fcacts">${pm(-1, "big")}${pm(1, "big")}</div><div class="fcacts">${quick}${extra}</div>` : ""}${ask}${bar}</div>`;
   },
   /** Knopf in UI v2: gleiche Form wie bisher (HomeCockpit), aber ein Wort-Etikett statt Zeichen und „bis … → Stufe“. */
   _v2KnopfHtml(room) {
@@ -1779,6 +1817,15 @@ const M = {
   _fcHtml() {
     const c = this._config, items = Object.fromEntries(((this._data.flows || {}).items || []).map((x) => [x.id, x]));
     const ids = this._fcIds, its = ids.map((id) => items[id]).filter(Boolean);
+    const rooms = this._fcRoomIds.map((id) => this._room(id)).filter(Boolean);  // 0.14.1: gemischt mit Räumen
+    if (rooms.length) {
+      const layout = ["knopf", "compact", "tablet"].includes(c.layout) ? c.layout : "standard";
+      const rr = rooms.map((r) => this._rc3Body(r, layout, null, true));
+      const ff = its.map((it) => layout === "knopf" ? this._fcKnopf(it, false) : layout === "compact" ? this._fcRow(it, null) : layout === "tablet" ? this._fcTablet(it, null) : this._fcStd(it, null));
+      const all = [...rr, ...ff];
+      const body = layout === "knopf" ? `<div class="fckg">${all.join("")}</div>` : all.map((h) => `<div class="fcitem">${h}</div>`).join("");
+      return `<style>${CSS3}${FCSS}</style><div class="v3 fc fc-${layout}">${c.title ? `<div class="fcttl">${esc(c.title)}</div>` : ""}${this._fcErr ? `<div class="fcerr">${esc(this._fcErr)}</div>` : ""}${body}</div>`;
+    }
     if (!its.length) return `<div class="kmiss">${ids.length > 1 ? "Abläufe nicht gefunden" : `Ablauf „${esc(ids[0] || "")}“ nicht gefunden`} – Karte bearbeiten und Ablauf wählen.</div>`;
     const layout = ["knopf", "compact", "tablet"].includes(c.layout) ? c.layout : "standard";
     const style = `<style>${CSS3}${FCSS}</style>`;
@@ -1811,6 +1858,7 @@ const M = {
   },
   /** Tagesband heute mit Strich „jetzt“ (aus der Wochenvorschau des Ablaufs). */
   _fcStrip(it) {
+    if ((this._config || {}).timeline === false) return "";  // 0.14.1: Tagesband abwählbar
     const today = (new Date(this._data.now).getDay() + 6) % 7, strip = (it.week || [])[today];
     if (!strip || !strip.length || !it.enabled) return "";
     const SC = { on: "#f5a623", off: "#d5d9de", open: "#f0c36d", closed: "#2a3a7a", pos: "#7fa7d9" }, stops = [];
@@ -1857,6 +1905,110 @@ const M = {
       <div class="fcbig"><div class="fcnum ${z.dev ? "v3ist-" + z.src : ""}"><b>${esc(z.ist)}</b><small>Ist</small></div><div class="fcnum"><b>${esc(z.soll)}</b><small>Soll</small></div></div>
       <div class="fcline">${why}${why && nx ? " · " : ""}${esc(nx)}</div>${this._fcBox(it, z)}${this._fcBtns(it, z)}
       ${plan && this._fcStrip(it) ? `<div class="fcday"><small>Heute</small>${this._fcStrip(it)}<div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>` : ""}</div>`;
+  },
+
+  // ---------------------------------------------------------------- 0.14.1: Zeitleisten-Karte
+  /** Auswahl der Zeitleisten-Karte auflösen. Nichts gewählt = alles. Ein Raum bringt seine Heizung und die Abläufe mit Geräten
+   *  in seinem Bereich; `exclude` nimmt einzelnes wieder heraus („room:<id>“ = Heizung, „flow:<id>“, „dev:<flow>|<entity>“).
+   *  Rückgabe: rooms (Set der Räume mit Heizung), flows (Map id → {sel: gewählte Geräte, n: alle} oder null = ganz). */
+  _tlSel() {
+    const c = this._config || {}, ex = new Set(Array.isArray(c.exclude) ? c.exclude.map(String) : []);
+    const selR = Array.isArray(c.rooms) ? c.rooms.map(String) : [], selF = Array.isArray(c.flows) ? c.flows.map(String) : [];
+    const all = !selR.length && !selF.length, items = ((this._data.flows || {}).items || []);
+    const rooms = new Set((this._data.rooms || []).filter((r) => all || (selR.includes(r.id) && !ex.has(`room:${r.id}`))).map((r) => r.id));
+    const areas = new Set((this._data.rooms || []).filter((r) => selR.includes(r.id) && r.area_id).map((r) => r.area_id));
+    const flows = new Map();
+    for (const it of items) {
+      if (all || selF.includes(it.id)) { flows.set(it.id, null); continue; }
+      if (ex.has(`flow:${it.id}`)) continue;
+      const res = it.resolved || [], sel = res.filter((x) => x.area_id && areas.has(x.area_id) && !ex.has(`dev:${it.id}|${x.entity_id}`));
+      if (sel.length) flows.set(it.id, sel.length === res.length ? null : { sel, n: res.length });
+    }
+    return { all, rooms, flows };
+  },
+  _tlLoad(day) {
+    this._tlc = this._tlc || {};
+    const c = this._tlc[day];
+    if (c && (c.loading || Date.now() - c.at < 120000)) return c.data || null;
+    this._tlc[day] = { ...(c || {}), loading: true };
+    this._ws({ type: "home_rhythm/timeline", date: day }).then((d) => { this._tlc[day] = { data: d, at: Date.now() }; this._render(); },
+      () => { this._tlc[day] = { data: (c && c.data) || null, at: Date.now() }; });
+    return (c && c.data) || null;
+  },
+  _tlHtml() {
+    const c = this._config, view = c.timeline_card, S = this._tlSel(), now = new Date(this._data.now), today = isoDate(now);
+    const roomName = Object.fromEntries((this._data.rooms || []).map((r) => [r.id, r.name]));
+    const head = c.title || (S.all ? "Heute" : `Heute · ${[...((c.rooms || []).map((id) => roomName[id]).filter(Boolean)), ...((c.flows || []).map((id) => (((this._data.flows || {}).items || []).find((x) => x.id === id) || {}).name).filter(Boolean))].join(", ")}`);
+    const bands = view !== "list" ? this._tlBands(S) : "";
+    const list = view !== "bands" ? this._tlList(S, today, now) : "";
+    return `<style>${CSS3}${FCSS}${TLCSS}</style><div class="v3 fc tl"><div class="tlhd"><b>${esc(head)}</b><small>${esc(now.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" }))}</small></div>${bands}${bands && list ? `<div class="tlsep"></div>` : ""}${list}</div>`;
+  },
+  _tlList(S, today, now) {
+    const tl = this._tlLoad(today), c = this._config;
+    if (!tl) return `<div class="hint">Lade …</div>`;
+    const keep = (e) => {
+      if (e.guard) return null;
+      if (e.cat === "heat" && S.all) return { ...e, _room: (e.rooms || [])[0] };
+      if (e.cat === "heat") { const rs = (e.rooms || []).filter((r) => S.rooms.has(r)); return rs.length ? { ...e, title: S.all ? e.title : rs.map((r) => ((this._data.rooms || []).find((x) => x.id === r) || {}).name || r).join(", "), _room: rs[0] } : null; }
+      if (S.all) return e;
+      if (!e.flow || !S.flows.has(e.flow)) return null;
+      const f = S.flows.get(e.flow);
+      if (!f) return e;
+      return { ...e, text: `${e.text.replace(/ · \d+ Gerät(e)?$/, "")} · nur ${f.sel.map((x) => x.name).join(", ")} · ${f.sel.length} von ${f.n}` };
+    };
+    let evs = (tl.events || []).map(keep).filter(Boolean);
+    if (c.range === "morning") {
+      const tm = new Date(now); tm.setDate(tm.getDate() + 1);
+      const t2 = this._tlLoad(isoDate(tm));
+      if (t2) evs = evs.concat((t2.events || []).filter((e) => e.minute < 720).map(keep).filter(Boolean).map((e) => ({ ...e, minute: e.minute + 1440, _tom: true })));
+    }
+    const nowMin = tl.now != null ? tl.now : now.getHours() * 60 + now.getMinutes();
+    const past = evs.filter((e) => e.minute <= nowMin && !e.running), fut = evs.filter((e) => e.minute > nowMin || e.running);
+    const row = (e, p) => {
+      const tap = e.cat === "heat" ? `data-a="qroom" data-v="${esc(e._room || "")}"` : e.flow ? `data-a="qflow" data-v="${esc(e.flow)}"` : "";
+      return `<div class="tlev ${p ? "past" : ""}"><span class="t">${e._tom ? "<small>morgen</small>" : ""}${minHm(e.minute % 1440)}</span><span class="dot ${e.cat === "heat" ? "h" : ""}"></span>
+        <button class="b" ${tap}><span class="emo">${esc(e.icon || "")}</span><span class="tx"><b>${esc(e.title)}</b><small>${esc(e.text)}${e.skip ? " · wird übersprungen" : ""}</small></span></button></div>`;
+    };
+    const open = !!this._tlOpenDone;
+    return `${past.length ? `<button class="tldone" data-a="tldone">${open ? "▾" : "▸"} ${past.length} heute schon erledigt</button>${open ? past.map((e) => row(e, true)).join("") : ""}` : ""}
+      <div class="tlnow"><span>${minHm(nowMin)}</span><hr><span>jetzt</span></div>
+      ${fut.map((e) => row(e, false)).join("") || `<div class="hint">${c.range === "morning" ? "Bis morgen Mittag" : "Heute"} ist nichts mehr geplant.</div>`}`;
+  },
+  _tlBands(S) {
+    const now = new Date(this._data.now), ds = this._v2Day(isoDate(now)), nowMin = now.getHours() * 60 + now.getMinutes(), out = [];
+    for (const r of (this._data.rooms || [])) if (S.rooms.has(r.id)) { const st = this._v3RoomStrip(ds, r.id, nowMin); if (st) out.push([`r:${r.id}`, this._icon(r)[0], r.name, st]); }
+    const today = (now.getDay() + 6) % 7;
+    for (const it of ((this._data.flows || {}).items || [])) {
+      if (!S.flows.has(it.id) || it.type !== "plan" || !it.enabled) continue;
+      const strip = (it.week || [])[today]; if (!strip || !strip.length) continue;
+      const SC = { on: "#f5a623", off: "#d5d9de", open: "#f0c36d", closed: "#2a3a7a", pos: "#7fa7d9" }, stops = [];
+      let i = 0;
+      while (i < strip.length) { let j = i; while (j < strip.length && strip[j] === strip[i]) j++; stops.push(`${strip[i] ? SC[strip[i]] || "#bbb" : "#eceef1"} ${(i / strip.length * 100).toFixed(2)}% ${(j / strip.length * 100).toFixed(2)}%`); i = j; }
+      out.push([`f:${it.id}`, it.icon || "⏱", it.name, `<span class="mbar" style="background:linear-gradient(to right, ${stops.join(", ")})"><i style="left:${(nowMin / 1440 * 100).toFixed(2)}%"></i></span>`]);
+    }
+    if (!out.length) return `<div class="hint">Keine Tagesbänder für diese Auswahl.</div>`;
+    return `<div class="tlbands">${out.map(([k, ico, n, st]) => `<span class="n">${esc(ico)} ${esc(n)}</span><span class="tlb" data-a="tlband" data-v="${esc(k)}">${st}</span>`).join("")}
+      <span></span><div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div><div class="tltip">${esc(this._tlTip || "Band antippen: was gilt um diese Zeit?")}</div>`;
+  },
+  /** Was gilt im Band `k` (r:<raum> / f:<ablauf>) beim Anteil `frac` des Tages? */
+  _tlTipFor(k, frac) {
+    const now = new Date(this._data.now), q = Math.floor(frac * 96), hhmm = (qq) => minHm(qq * 15);
+    const [t, id] = [String(k).slice(0, 1), String(k).slice(2)];
+    if (t === "r") {
+      const ds = this._v2Day(isoDate(now)); if (!ds || !ds.slots) return "";
+      const idx = ds.rooms.filter((x) => !x.paused).findIndex((x) => x.id === id); if (idx < 0) return "";
+      const lv = (i) => { const sl = ds.slots[i] && ds.slots[i].r[idx]; return sl ? (sl[2] === "off" ? "aus" : sl[6] ? "hand" : sl[0]) + "|" + (sl[2] === "off" ? "" : sl[1]) : "aus|"; };
+      let a = q, b = q; while (a > 0 && lv(a - 1) === lv(q)) a--; while (b < 95 && lv(b + 1) === lv(q)) b++;
+      const [l, temp] = lv(q).split("|"), nm = ((this._data.level_names || {})[l]) || ({ aus: "aus", hand: "von Hand" })[l] || l;
+      const r = (this._data.rooms || []).find((x) => x.id === id) || {};
+      return `${r.name || id}: ${hhmm(a)}–${hhmm(b + 1)} ${nm}${temp ? ` ${num(Number(temp))} °` : ""}`;
+    }
+    const it = ((this._data.flows || {}).items || []).find((x) => x.id === id); if (!it) return "";
+    const strip = (it.week || [])[(now.getDay() + 6) % 7] || []; if (!strip.length) return "";
+    const n = strip.length, i0 = Math.floor(frac * n), v = strip[i0];
+    let a = i0, b = i0; while (a > 0 && strip[a - 1] === v) a--; while (b < n - 1 && strip[b + 1] === v) b++;
+    const mm = (i) => minHm(Math.round(i / n * 1440) % 1440 || (i ? 1440 : 0)).replace(/^00:00$/, i ? "24:00" : "00:00");
+    return `${it.name}: ${mm(a)}–${mm(b + 1)} ${({ on: "an", off: "aus", open: "offen", closed: "zu", pos: "Position" })[v] || "–"}`;
   },
 
   // ---------------------------------------------------------------- 0.11.0: Aus Automationen übernehmen
@@ -2502,6 +2654,7 @@ const M = {
       ${s3.vopen ? `<div class="v3panel"><div><span class="v3l">Gruppieren</span>${this._v3Groups().map((g, i) => `<label>${i + 1}. Ebene <select data-a="v3g" data-v="${i}">${Object.entries(gName).map(([k, n]) => `<option value="${k}" ${g === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>`).join("")}</div>
         <div><span class="v3l">Art</span>${artPills("chip")}</div>
         <div><span class="v3l">Zustand</span>${Object.entries(stName).map(([k, n]) => `<button class="chip ${stf === k ? "on" : ""}" data-a="v3st" data-v="${k}">${esc(n)}</button>`).join("")}</div>
+        <div><span class="v3l">Tagesband</span><button class="chip ${this._pref("v3BandR", false) ? "on" : ""}" data-a="v3band" data-v="r">bei Räumen</button><button class="chip ${this._pref("v3BandF", true) ? "on" : ""}" data-a="v3band" data-v="f">bei Abläufen</button></div>
         <div class="hint">Wird auf diesem Gerät gemerkt.</div></div>` : ""}`;
     // Neu anlegen (Bearbeiten-Modus oben)
     let fresh = "";
@@ -2515,6 +2668,7 @@ const M = {
   /** Eine Zeile (Raum oder Ablauf) wie in der Übersicht von UI v1 – mit Etikett aus UI v2; darunter aufgeklappt bzw. Bearbeiten. */
   _v3Row(x, at, meta) {
     const s3 = this._v3State(), atNow = this._atNow(), open = s3.open.has(x.k), editing = s3.edit === x.k;
+    const d = this._data, ds = (this._dayCache || {})[this._dayKey()] || this._dayLast;  // 0.14.1: Tagesband bei Räumen
     const COLORS = (this._v2Shared || {}).COLORS || {};
     if (x.t === "room") {
       const win = atNow && x.lr && x.lr.window_state && x.lr.window_state.active;  // 0.13.0: Fenster offen → Heizung aus (statt Plan anzeigen)
@@ -2523,7 +2677,7 @@ const M = {
       if (atNow) [ico, icoT] = this._icon(lr);
       else [ico, icoT] = r.manual ? ["✋", "Hand-Änderung"] : off ? ["⏻", "aus"] : r.level === "nacht" || r.level === "absenkung" ? ["💤", r.level_name || r.level] : ["🔥", "warm"];
       const next = r.next_at ? ` · bis ${r.next_at.slice(0, 10) !== at.date ? "morgen " : ""}${r.next_at.slice(11, 16)}, dann ${r.next_level_name || ""}${r.next_temp != null ? ` ${num(r.next_temp)} °C` : ""}` : "";
-      const why = r.paused ? "pausiert – HomeRhythm steuert nicht" : atNow && lr.manual ? `✋ von Hand bis ${hm(lr.manual.until)}` : `${r.reason || ""}${next}`;
+      const why = r.paused ? "pausiert – HomeRhythm steuert nicht" : atNow && lr.manual ? `✋ von Hand bis ${hmDay(lr.manual.until, d.now)}` : `${r.reason || ""}${next}`;
       const lvl = off ? "aus" : r.level;
       const hl = s3.hl && s3.hl.has(x.k) ? "v3hl" : "";
     const row = `<div class="ovr2 v3r ${hl} ${r.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
@@ -2531,7 +2685,7 @@ const M = {
         <span class="nm"><span class="v3nm">${esc(r.name)}${tag && !(win && tag[0] === "win") ? ` <span class="tag ${tag[0]}" title="${esc(tag[2] || "")}">${esc(tag[1])}</span>` : ""}</span></span>
         <span class="num">${atNow ? num((lr.climate || {}).current_temperature) + " °" : "–"}<small>Ist</small></span>
         <span class="num">${r.paused ? "–" : off ? "aus" : num(r.temperature) + " °"}<small>Soll</small></span>
-        <span class="why">${r.paused ? "" : `<span class="lvl" style="background:${win ? "#1f6fa3" : COLORS[lvl] || "#888"}">${esc(win ? "🪟 Fenster" : off ? "aus" : r.level_name || r.level)}</span>`}<span class="txt">${esc(why)}</span></span>
+        <span class="why">${r.paused ? "" : `<span class="lvl" style="background:${win ? "#1f6fa3" : COLORS[lvl] || "#888"}">${esc(win ? "🪟 Fenster" : off ? "aus" : r.level_name || r.level)}</span>`}<span class="txt">${esc(why)}</span>${this._pref("v3BandR", false) ? this._v3RoomStrip(ds, r.id, this._selMin()) : ""}</span>
         <span class="chev">${open ? "⌃" : "›"}</span></div>`;
       return row + (editing ? this._v3RoomEdit(lr) : open ? this._v3RoomExp(lr) : "");
     }
@@ -2551,7 +2705,7 @@ const M = {
       <span class="nm"><span class="v3nm">${esc(it.name)}${tag && tag[0] !== "ok" ? ` <span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}</span><small>${plan ? `${n} ${unit}` : "Reaktion"}${esc(hold)}</small></span>
       <span class="num ${z.dev ? "v3ist-" + z.src : ""}">${esc(z.ist)}<small>Ist</small></span>
       <span class="num">${esc(z.soll)}<small>Soll</small></span>
-      <span class="fx2"><small>${lead}${lead && nxt ? " · " : ""}${esc(nxt)}</small>${plan && f && f.enabled ? this._v3Strip(f.strip) : ""}</span>
+      <span class="fx2"><small>${lead}${lead && nxt ? " · " : ""}${esc(nxt)}</small>${plan && f && f.enabled && this._pref("v3BandF", true) ? this._v3Strip(f.strip) : ""}</span>
       <span class="chev">${open ? "⌃" : "›"}</span></div>`;
     return row + (editing ? this._v3FlowEdit(it) : open ? this._v3FlowExp(it, z) : "");
   },
@@ -2738,6 +2892,7 @@ const M = {
       case "v3gasx": if (e && e.target && e.target.closest(".v3dlg") && !e.target.closest("button[data-a=v3gasx]")) return true; s3.gas = false; this._v3GasSync(); return true;
       case "v3art": { const cur = new Set(this._pref("v3Art", [])); if (!v) cur.clear(); else if (cur.has(v)) cur.delete(v); else cur.add(v); this._setPref("v3Art", [...cur]); this._render(); return true; }
       case "v3st": this._setPref("v3St", v); this._render(); return true;
+      case "v3band": if (v === "r") this._setPref("v3BandR", !this._pref("v3BandR", false)); else this._setPref("v3BandF", !this._pref("v3BandF", true)); this._render(); return true;  // 0.14.1
       case "v3side": this._setPref("v3Side", !this._v3SideOpen()); this._render(); return true;
       case "v2impclose": st.imp = false; this._render(); return true;
       default: return false;
