@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.13.1";
+export const V2_VERSION = "0.13.2";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -239,6 +239,19 @@ const CSS3 = `
   .v3 .v3nm{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;white-space:normal}
   .v3 .v3nm .tag{display:inline-flex;font-size:11.5px;font-weight:600;border-radius:6px;padding:0 6px;white-space:nowrap}
   .v3 .v3nm .tag.o{background:var(--v2orgbg);color:var(--v2org)} .v3 .v3nm .tag.r{background:var(--v2errbg);color:var(--v2err)} .v3 .v3nm .tag.g{background:var(--v2soft);color:var(--v2sub);border:1px solid var(--v2line)} .v3 .v3nm .tag.v{background:#e3eefc;color:#1976d2}
+  /* 0.13.2: Ablaufzeile Ist | Soll wie bei Räumen, Symbol mit Ring/✋/🤖/⚠️ */
+  .v3 .ovr2.fl.v3f{grid-template-columns:40px minmax(0,1fr) 64px 60px minmax(0,1.6fr) 14px}
+  .v3 .ovr2.v3f .num{white-space:nowrap} .v3 .ovr2.v3f .num.v3ist-h{color:#e8772e} .v3 .ovr2.v3f .num.v3ist-a{color:#7b61c9}
+  .v3 .v3dv{font-weight:600} .v3 .v3dv.h{color:#e8772e} .v3 .v3dv.a{color:#7b61c9} .v3 .v3dv.x{color:var(--v2err)}
+  .v3 .v3fi{position:relative;width:36px;height:36px;font-size:20px;display:grid;place-items:center;padding:0;justify-self:center}
+  .v3 .v3fi.isoff .v3em{filter:grayscale(1);opacity:.45}
+  .v3 .v3ring{position:absolute;inset:0;border-radius:50%;padding:2.5px;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+  .v3 .v3bdg{position:absolute;right:-5px;bottom:-5px;font-size:12px;line-height:1;background:var(--card-background-color,#fff);border-radius:50%;padding:1.5px;box-shadow:0 0 0 1px var(--v2line);pointer-events:none}
+  .v3 .v3devs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  .v3 .v3dev{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--v2line);border-radius:16px;padding:4px 10px;min-height:32px;background:var(--card-background-color);color:var(--primary-text-color);font:inherit;font-size:13px;cursor:pointer}
+  .v3 .v3dev .dot{width:9px;height:9px;border-radius:50%}
+  .v3 .v3dvbox{border-left:4px solid #e8772e;background:var(--card-background-color);border-radius:6px;padding:8px 12px;margin:0 0 8px;font-size:13.5px} .v3 .v3dvbox.a{border-color:#7b61c9}
+  @media (max-width: 700px){.v3 .ovr2.fl.v3f{grid-template-columns:36px minmax(0,1fr) 58px 52px 10px}.v3 .ovr2.fl.v3f .fx2{grid-column:2/-1}}
   .v3 .v3r.open{background:var(--v2soft)}
   .v3 .v3r.v3hl{box-shadow:inset 4px 0 0 var(--primary-color);background:rgba(3,169,244,.10)}
   .v3 .v3bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 6px}
@@ -2371,17 +2384,67 @@ const M = {
     const unit = it.kind === "cover" ? (n === 1 ? "Rollladen" : "Rollläden") : (n === 1 ? "Gerät" : "Geräte");
     const tag = this._v2FTag(it);
     const hold = atNow && it.hold ? ` · ✋ bis ${hm(it.hold)}` : atNow && it.hand ? ` · ✋ ${it.hand.src || "von Hand"}` : "";
-    const stTxt = !plan ? "wartet" : !it.enabled ? "pausiert" : f && f.state ? (meta.state_names || {})[f.state] || f.state : "ruht";
-    const sub = !plan ? (this._v2FWhy(it) || "") : !it.enabled ? "ausgeschaltet" : (f && f.why) || "";
-    const nxt = plan ? (f && f.next ? `nächster: ${minHm(f.next.minute)} → ${f.next.text}` : "nächster: –") : (() => { const l = this._v2FLast(it); return l ? `zuletzt ${hm(l.at)} ${l.ok ? "✓" : "✗"}` : ""; })();
+    // 0.13.2: Ist | Soll wie bei der Heizung – Ist = echter Zustand der Geräte, Soll = was der Plan jetzt will
+    const z = this._v3FlowIst(it, f, atNow, x.paused);
+    const why = !plan ? (this._v2FWhy(it) || "") : !it.enabled ? "pausiert" : (f && f.why) || (x.paused ? "ruht" : "");
+    const lead = z.dev ? `<span class="v3dv ${z.src}">${z.src === "a" ? "🤖 Automation" : "✋ von Hand"}${z.since ? ` seit ${esc(hm(z.since))}` : ""}</span>`
+      : z.bad ? `<span class="v3dv x">⚠ ${z.bad} nicht erreichbar</span>` : esc(why);
+    const nxt = plan ? (f && f.next ? `nächster: ${minHm(f.next.minute)} → ${f.next.text}` : x.paused ? "" : "nächster: –") : (() => { const l = this._v2FLast(it); return l ? `zuletzt ${hm(l.at)} ${l.ok ? "✓" : "✗"}` : ""; })();
     const hl = s3.hl && s3.hl.has(x.k) ? "v3hl" : "";
-    const row = `<div class="ovr2 fl v3r ${hl} ${x.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
-      <button class="ico icob" data-a="qflow" data-v="${esc(it.id)}" title="antippen: Geräte von Hand schalten">${esc(it.icon || "⏱")}</button>
+    const row = `<div class="ovr2 fl v3f v3r ${hl} ${x.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
+      ${this._v3FlowIco(it, z)}
       <span class="nm"><span class="v3nm">${esc(it.name)}${tag && tag[0] !== "ok" ? ` <span class="tag ${tag[0]}">${esc(tag[1])}</span>` : ""}</span><small>${plan ? `${n} ${unit}` : "Reaktion"}${esc(hold)}</small></span>
-      <span class="fs2"><b>${esc(stTxt)}</b><small>${esc(sub)}</small></span>
-      <span class="fx2"><small>${esc(nxt)}</small>${plan && f && f.enabled ? this._v3Strip(f.strip) : ""}</span>
+      <span class="num ${z.dev ? "v3ist-" + z.src : ""}">${esc(z.ist)}<small>Ist</small></span>
+      <span class="num">${esc(z.soll)}<small>Soll</small></span>
+      <span class="fx2"><small>${lead}${lead && nxt ? " · " : ""}${esc(nxt)}</small>${plan && f && f.enabled ? this._v3Strip(f.strip) : ""}</span>
       <span class="chev">${open ? "⌃" : "›"}</span></div>`;
-    return row + (editing ? this._v3FlowEdit(it) : open ? this._v3FlowExp(it) : "");
+    return row + (editing ? this._v3FlowEdit(it) : open ? this._v3FlowExp(it, z) : "");
+  },
+  /** 0.13.2: echter Zustand eines Ablaufs (nur „jetzt“) und Abweichung vom Plan.
+   *  Herkunft der Abweichung aus dem HA-Kontext der letzten Änderung: parent_id = Automation/Skript (🤖), sonst von Hand (✋). */
+  _v3FlowIst(it, f, atNow, paused) {
+    const plan = it.type === "plan", cover = it.kind === "cover", hs = (this._hass && this._hass.states) || {};
+    const SN = { on: "an", off: "aus", open: "offen", closed: "zu", pos: "Position" };
+    const want = plan && !paused && f && f.enabled ? f.state : null;
+    const soll = want ? SN[want] || want : "–";
+    if (!plan) return { ist: it.run ? "läuft" : "wartet", soll, on: 0, n: 0, bad: 0, dev: false, cover };
+    if (!atNow) return { ist: "–", soll, on: 0, n: 0, bad: 0, dev: false, cover };
+    const norm = (st) => st === "opening" ? "open" : st === "closing" ? "closed" : st;
+    const devs = (it.resolved || []).map((x) => {
+      const h = hs[x.entity_id];
+      const st = norm(h ? h.state : x.state);
+      const pos = h ? h.attributes.current_position : x.position;
+      const ok = !["unavailable", "unknown", undefined, null].includes(st);
+      const on = cover ? ok && st !== "closed" : st === "on";
+      return { st, ok, on, pos, ctx: h && h.context, at: h && h.last_changed };
+    });
+    const ok = devs.filter((d) => d.ok), on = ok.filter((d) => d.on).length, bad = devs.length - ok.length, n = devs.length;
+    let ist;
+    if (!ok.length) ist = n ? "⚠" : "–";
+    else if (cover && on === ok.length && !bad) {
+      const ps = [...new Set(ok.map((d) => d.pos))];
+      ist = ps.length === 1 && ps[0] != null && ps[0] > 0 && ps[0] < 100 ? `${ps[0]} %` : "offen";
+    } else if (!on) ist = cover ? "zu" : "aus";
+    else if (on === ok.length && !bad) ist = "an";
+    else ist = `${on}/${n} ${cover ? "offen" : "an"}`;
+    // Abweichung nur bei eindeutigem Soll (an/aus/offen/zu); „Position“ wird nicht gewertet
+    const wantOn = want === "on" || want === "open", wantOff = want === "off" || want === "closed";
+    const diff = ok.filter((d) => (wantOn && !d.on) || (wantOff && d.on));
+    let src = "h", since = null;
+    if (diff.length) {
+      const last = diff.reduce((a, b) => (String(b.at || "") > String(a.at || "") ? b : a));
+      src = last.ctx && last.ctx.parent_id ? "a" : "h";
+      since = last.at || null;
+    }
+    return { ist, soll, on, n: ok.length, bad, dev: diff.length > 0, src, since, cover, want };
+  },
+  /** 0.13.2: Symbol vorne – eigenes Symbol bleibt; grau = aus, Ring = an/offen (Anteil), ✋/🤖 = weicht vom Plan ab, ⚠️ = nicht erreichbar. */
+  _v3FlowIco(it, z) {
+    const frac = z.n ? z.on / z.n : 0, col = z.cover ? "#f0c36d" : "#f5a623";
+    const ring = z.on ? `<span class="v3ring" style="background:conic-gradient(${col} ${(frac * 360).toFixed(0)}deg,var(--divider-color,#d5d9de) 0)"></span>` : "";
+    const bdg = z.dev ? (z.src === "a" ? "🤖" : "✋") : z.bad ? "⚠️" : "";
+    const t = z.dev ? (z.src === "a" ? "Automation hat abweichend geschaltet" : "von Hand abweichend geschaltet") : z.bad ? `${z.bad} nicht erreichbar` : z.on ? "an / offen" : "aus";
+    return `<button class="ico icob v3fi ${z.on || it.type !== "plan" ? "" : "isoff"}" data-a="qflow" data-v="${esc(it.id)}" title="${esc(t)} – antippen: Geräte von Hand schalten">${ring}<span class="v3em">${esc(it.icon || "⏱")}</span>${bdg ? `<span class="v3bdg">${bdg}</span>` : ""}</button>`;
   },
   _v3Strip(strip) {
     if (!strip || !strip.length) return "";
@@ -2410,7 +2473,7 @@ const M = {
         <span class="sp"></span>${(room.climates || []).map((t) => `<button class="btn" data-a="more" data-v="${esc(t.entity_id)}">${(room.climates || []).length > 1 ? esc(t.name) : "Thermostat"} ⤴</button>`).join("")}</div></div>`;
   },
   /** Aufgeklappter Ablauf: Woche, letzte Einträge, Knöpfe; seit 0.13.1 auch Schalter aktiv/pausiert bzw. „Übernehmen …“ (nur Admin). */
-  _v3FlowExp(it) {
+  _v3FlowExp(it, z) {
     const plan = it.type === "plan", SC = { on: "#f5a623", off: "#d5d9de", open: "#f0c36d", closed: "#2a3a7a", pos: "#7fa7d9" };
     const lbl = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], today = (new Date(this._data.now).getDay() + 6) % 7;  // Woche ab Montag
     const week = plan && (it.week || []).length ? `<div class="v3wk">${it.week.map((strip, i) => {
@@ -2419,7 +2482,12 @@ const M = {
       return `<span class="${i === today ? "td" : ""}" title="${esc((it.day_labels || [])[i] || "")}">${esc(lbl[i])}</span><span class="wb" style="background:linear-gradient(to right, ${stops.join(", ")})"></span>`;
     }).join("")}</div><div class="v3ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>` : it.wait ? `<div class="hint">${esc(it.wait)}</div>` : "";
     const log = (it.log || []).slice(0, 3).map((l) => `<div class="hint">${esc(new Date(l.at).toLocaleString("de-DE", { weekday: "short", hour: "2-digit", minute: "2-digit" }))} · ${esc(l.text)}</div>`).join("");
-    return `<div class="v3exp">${plan ? `<div class="hint" style="margin-bottom:6px">${esc(it.cond_text ? `gilt nur wenn ${it.cond_text}` : "")}</div>` : `<div class="hint">${esc((it.trigger_texts || []).join(" · "))}</div>`}${week}${log}
+    // 0.13.2: Geräte mit echtem Zustand; Hinweis bei Abweichung (wie bei der Heizung)
+    const hs = (this._hass && this._hass.states) || {}, SNM = { on: "an", off: "aus", open: "offen", closed: "zu", opening: "öffnet", closing: "schließt", unavailable: "nicht erreichbar", unknown: "unbekannt" };
+    const devs = plan && this._atNow() ? `<div class="v3devs">${(it.resolved || []).map((x) => { const h = hs[x.entity_id], st = h ? h.state : x.state, p = h ? h.attributes.current_position : x.position;
+      return `<button class="v3dev" data-a="more" data-v="${esc(x.entity_id)}"><span class="dot" style="background:${SC[st === "opening" ? "open" : st === "closing" ? "closed" : st] || "#c62828"}"></span>${esc(x.name)} · ${esc(SNM[st] || st)}${it.kind === "cover" && p != null && p > 0 && p < 100 ? ` ${esc(p)} %` : ""}</button>`; }).join("")}</div>` : "";
+    const dvh = z && z.dev ? `<div class="v3dvbox ${z.src}">${z.src === "a" ? "🤖" : "✋"} ${z.since ? `Seit ${esc(hm(z.since))} ` : ""}${z.src === "a" ? "durch eine Automation" : "von Hand"} <b>${esc(z.ist)}</b> – nach Plan wäre jetzt <b>${esc(z.soll)}</b>. ${it.next ? `Beim nächsten Schaltpunkt (${esc(hm(it.next.at))}) schaltet der Plan wie gewohnt.` : "Der Plan schaltet erst beim nächsten Schaltpunkt wieder."}</div>` : "";
+    return `<div class="v3exp">${devs}${dvh}${plan ? `<div class="hint" style="margin-bottom:6px">${esc(it.cond_text ? `gilt nur wenn ${it.cond_text}` : "")}</div>` : `<div class="hint">${esc((it.trigger_texts || []).join(" · "))}</div>`}${week}${log}
       <div class="actions"><button class="btn" data-a="qflow" data-v="${esc(it.id)}">🎛 Bedienen</button>${plan ? `<button class="btn" data-a="fapply" data-v="${esc(it.id)}">Jetzt wie geplant</button>` : ""}
         ${this._admin ? `<span class="v3fsw">${this._v2FSwitch(it)}</span>` : ""}
         ${this._admin ? `<button class="btn pri" data-a="v3edit" data-v="f:${esc(it.id)}">✎ Bearbeiten</button>` : ""}</div></div>`;

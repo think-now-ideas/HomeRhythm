@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.13.2
+- **UI v3: Abläufe zeigen ihren echten Zustand – Ist | Soll wie bei den Räumen.** Bisher stand in der Ablauf-Zeile nur, was der Plan gerade will. Wurde ein Gerät von außen geschaltet (Fernbedienung, Taster, HA-App, Automation), sah man das nicht.
+  - **Ist** = was die Geräte gerade sind: „an“, „aus“, „2/5 an“, „offen“, „3/4 offen“, „40 %“ (alle Rollläden auf derselben Position), „⚠“ (keins erreichbar). **Soll** = was der Plan jetzt will („–“ bei pausierten oder ruhenden Abläufen; Reaktionen zeigen „wartet“ / „läuft“).
+  - **Weicht Ist vom Plan ab**, ist Ist orange (✋ von Hand) bzw. lila (🤖 Automation oder Skript – erkannt an der Herkunft, die Home Assistant zu jeder Änderung mitliefert). Rechts steht dann „✋ von Hand seit 15:02 · nächster: …“.
+  - **Symbol vorne:** Das eigene Symbol bleibt. Grau = aus, farbiger Ring = an/offen (teilweise gefüllt = nur ein Teil an), kleines ✋ / 🤖 = weicht vom Plan ab, ⚠️ = ein Gerät nicht erreichbar.
+  - **Aufgeklappt:** Geräte mit ihrem Zustand (antippen = Gerät öffnen) und der Hinweis „nach Plan wäre jetzt …“ mit „Jetzt wie geplant“.
+  - **Nur Anzeige:** Schaltlogik, Heizung und Einstellungen bleiben unverändert. Der Plan schaltet weiter nur zu seinen Schaltpunkten; die Markierung verschwindet, sobald Ist wieder Soll entspricht. „Position“ als Soll wird nicht gewertet.
+- Entwurf: „Ablauf-Zustand, Entwurf 3“.
+
 ## 0.13.1
 - **UI v3: Abläufe pausieren und wieder aktivieren.** Der Schalter „aktiv / pausiert“ fehlte bisher in UI v3 (es gab ihn nur in UI v1/v2). Jetzt steht er
   - in der **aufgeklappten Ablauf-Zeile** neben „Bedienen“ und „Bearbeiten“ und
