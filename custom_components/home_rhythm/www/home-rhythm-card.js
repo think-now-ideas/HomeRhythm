@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.12.7";
+  const VERSION = "0.13.0";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -4253,6 +4253,7 @@
       for (const [k] of DAY_TYPES) room.schedule[k] = room.schedule[k] || [];
       room.ac_entities = room.ac_entities || [];
       room.ac = clone(room.ac || d.energy.default_ac);
+      room.window = clone(room.window || { contacts: [], off_delay: 60, on_delay: 30, action: "off", frost: 7, long_warn: true });  // 0.13.0
       // Neue Räume: Geräte mit Kühlfunktion sind Klimaanlagen
       if (!roomId) {
         const cool = new Set(d.climates.filter((c) => c.can_cool).map((c) => c.entity_id));
@@ -4630,7 +4631,7 @@
       if (a === "ovclick") { if (e.target === t) this._closeEditor(); return; }
       if (a === "knav") { this._knopfNav(); return; }
       if (a.startsWith("rc") && await this._rcClick(a, v, t)) return;
-      if (["mode", "field", "lvl", "blk", "search", "thermo", "offset", "role", "ac", "cop", "cool", "event", "rule", "lvldef", "rtsrc", "rtsens", "rtbox", "rtcval", "ctladd", "ctlmap"].includes(a)) return;
+      if (["mode", "field", "lvl", "blk", "search", "thermo", "offset", "role", "ac", "cop", "cool", "event", "rule", "lvldef", "rtsrc", "rtsens", "rtbox", "rtcval", "ctladd", "ctlmap", "win"].includes(a)) return;
       if (a === "radio") { e.stopPropagation(); this._rdlg = v; this._rdPer = "24"; this._renderRadio(); return; }  // 0.9.17
       if (a === "rdov") { if (e.target === t) { this._rdlg = null; this._renderRadio(); } return; }
       if (a === "rdclose") { this._rdlg = null; this._renderRadio(); return; }
@@ -4688,6 +4689,7 @@
         this._renderEditor();
       } else if (a === "delcop") { this._editor.room.ac.cop.splice(Number(t.dataset.i), 1); this._renderEditor(); }
       else if (a === "allthermo") { this._editor.all = !this._editor.all; this._renderEditor(); }
+      else if (a === "winall") { this._editor.winAll = !this._editor.winAll; this._renderEditor(); }  // 0.13.0
       else if (a === "rtexport") { this._rtExport(v); }
       else if (a === "ctldel") { this._editor.room.controls.splice(Number(t.dataset.i), 1); this._editor.learn = null; this._renderEditor(); }
       else if (a === "ctlstep") { this._editor.room.controls[Number(t.dataset.i)].step = Number(v); this._renderEditor(); }
@@ -4747,6 +4749,14 @@
       if (a === "ctldisp") { room.controls[Number(t.dataset.i)].display = t.checked ? t.dataset.v : null; this._renderEditor(); return; }
       if (a === "rtsens") { room.temp_sensors = room.temp_sensors.filter((e) => e !== t.dataset.v); if (t.checked) room.temp_sensors.push(t.dataset.v); this._renderEditor(); return; }
       if (a === "rtbox") { room.box_sensor = t.value; return; }
+      if (a === "win") {  // 0.13.0: Fenster & Türen
+        const w = room.window, f = t.dataset.f;
+        if (f === "contact") { w.contacts = w.contacts.filter((e) => e !== t.dataset.v); if (t.checked) w.contacts.push(t.dataset.v); }
+        else if (f === "long_warn") w.long_warn = t.checked;
+        else if (f === "action") w.action = t.value;
+        else w[f] = Number(t.value);
+        this._renderEditor(); return;
+      }
       if (a === "rtcval") { room.correction_value = Number(t.value) || 0; return; }
       if (a === "field") {
         const f = t.dataset.f;

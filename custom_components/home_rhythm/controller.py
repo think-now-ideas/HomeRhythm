@@ -18,7 +18,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -27,6 +27,7 @@ from . import flows as F
 from . import requirements as R
 from . import controls as CT
 from . import roomtemp as RT
+from . import window as WIN
 from .radio import KEEP_DAYS as RADIO_KEEP_DAYS, RadioLog
 from .const import (
     AUTO_RESET_MAX,
@@ -185,6 +186,11 @@ class HomeRhythmController:
         self._own_fixes: dict[str, list[datetime]] = {}  # Zurückstellungen (24 h)
         self._own_seen: dict[str, dict[str, Any]] = {}  # zuletzt gesehen: Ist des Thermostats, Raumwert
         self._mirrors: set[str] = set()  # Thermostate, die den Raumwert als Ist melden (gelernt oder Hersteller)
+        # 0.13.0: Fenster & Türen
+        self._win_engaged: dict[str, bool] = {}  # Heizung wegen Fenster aus (auch noch in der Wartezeit nach dem Schließen)
+        self.windows: dict[str, dict[str, Any]] = {}  # letzter Zustand je Raum (für Karte und Meldungen)
+        self._window_unsub: Any = None
+        self._window_timer: Any = None
         self._closed_since: dict[str, datetime] = {}
         # 0.9.6 Bedienteile und Ventil-Zustand
         self.controls = CT.ControlManager(self)
@@ -355,6 +361,10 @@ class HomeRhythmController:
         if self._climate_unsub:
             self._climate_unsub()
             self._climate_unsub = None
+        for attr in ("_window_unsub", "_window_timer"):
+            if (u := getattr(self, attr)) is not None:
+                u()
+                setattr(self, attr, None)
 
     def _track_climates(self) -> None:
         if self._climate_unsub:
@@ -366,6 +376,70 @@ class HomeRhythmController:
         for e in entities:
             self._note_heating(e, self.hass.states.get(e))
         self.controls.track()
+        self._track_windows()
+
+    def _track_windows(self) -> None:
+        """0.13.0: Fensterkontakte beobachten – jede Änderung wertet sofort aus (Verzögerungen per Zeitpunkt)."""
+        if self._window_unsub:
+            self._window_unsub()
+            self._window_unsub = None
+        contacts = sorted({c for r in self.rooms.values() for c in (r.get("window") or {}).get("contacts") or []})
+        if contacts:
+            self._window_unsub = async_track_state_change_event(self.hass, contacts, self._on_window_change)
+
+    @callback
+    def _on_window_change(self, event: Event[EventStateChangedData]) -> None:
+        self.hass.async_create_task(self.async_update(apply=True))
+
+    def _schedule_window_check(self, now: datetime) -> None:
+        """Nächsten Zeitpunkt (Ende einer Verzögerung) genau treffen statt auf den Minutentakt zu warten."""
+        if self._window_timer is not None:
+            self._window_timer()
+            self._window_timer = None
+        nxt = min((t for info in self.windows.values() if (t := WIN.next_check(info, now))), default=None)
+        if nxt is None:
+            return
+
+        async def _run(_now: datetime) -> None:
+            self._window_timer = None
+            await self.async_update(apply=True)
+
+        self._window_timer = async_call_later(self.hass, max(1.0, (nxt - now).total_seconds() + 1), _run)
+
+    def window_result(self, room: dict[str, Any], info: dict[str, Any]) -> E.Result:
+        cfg = room.get("window") or WIN.DEFAULT
+        since = dt_util.as_local(info["since"]).strftime("%H:%M") if info.get("since") else None
+        why = f"Fenster offen seit {since}" if since else "Fenster eben geschlossen – gleich wieder nach Plan"
+        if cfg.get("action") == "frost":
+            return E.Result("aus", float(cfg.get("frost") or 7), "heat", E.RULE_WINDOW, why)
+        return E.Result("aus", None, "off", E.RULE_WINDOW, why)
+
+    def window_info(self, room_id: str, room: dict[str, Any]) -> dict[str, Any] | None:
+        """Für die Karte: Zustand der Fenster des Raums (offen seit, Heizung aus, Hinweise)."""
+        info = self.windows.get(room_id)
+        if not info:
+            return None
+        iso = lambda t: t.isoformat() if t else None  # noqa: E731
+        name = lambda e: ((st := self.hass.states.get(e)) and st.attributes.get("friendly_name")) or e  # noqa: E731
+        return {"open": [name(e) for e in info["open"]], "unavailable": [name(e) for e in info["unavailable"]],
+                "since": iso(info["since"]), "active": info["active"], "off_at": iso(info["off_at"]), "on_at": iso(info["on_at"]),
+                "long": info["long"], "bt_contacts": self.bt_window_conflict(room)}
+
+    def bt_window_conflict(self, room: dict[str, Any]) -> list[str]:
+        """Better Thermostat des Raums hat selbst Fensterkontakte? (dann nicht doppelt schalten) – ungeprüft je BT-Version."""
+        out: list[str] = []
+        ent_reg = er.async_get(self.hass)
+        for eid in all_entities(room):
+            e = ent_reg.async_get(eid)
+            if not e or e.platform != "better_thermostat" or not e.config_entry_id:
+                continue
+            entry = self.hass.config_entries.async_get_entry(e.config_entry_id)
+            data = {**(entry.data if entry else {}), **(entry.options if entry else {})}
+            val = data.get("window_sensors")
+            for w in (val if isinstance(val, list) else [val]):
+                if isinstance(w, str) and w.startswith(("binary_sensor.", "input_boolean.", "group.")):
+                    out.append(w)
+        return out
 
     # ------------------------------------------------------------------ Hausmodi
     def modes(self) -> E.Modes:
@@ -937,7 +1011,25 @@ class HomeRhythmController:
             if cooling and room_acs(room):
                 # Anzeige: im Sommer zählt das Kühlen (Plan ohne Hand-Änderung einzelner Geräte)
                 self.results[room_id] = E.evaluate_cooling(room, modes, now, override=override)
+            # 0.13.0: Fenster offen → Heizung (und Klima) aus, Vorrang vor allem anderen; keine Hand-Änderung
+            info = WIN.evaluate(room.get("window"), self.hass.states.get, self._win_engaged.get(room_id, False), now)
+            if info is None:
+                self.windows.pop(room_id, None)
+                self._win_engaged.pop(room_id, None)
+            else:
+                if info["engaged"] and not self._win_engaged.get(room_id):
+                    _LOGGER.info("HomeRhythm: %s – Fenster offen, Heizung aus", room_id)
+                elif not info["engaged"] and self._win_engaged.get(room_id):
+                    _LOGGER.info("HomeRhythm: %s – Fenster zu, zurück zum Plan", room_id)
+                self._win_engaged[room_id] = info["engaged"]
+                self.windows[room_id] = info
+                if info["active"]:
+                    win = self.window_result(room, info)
+                    self.results[room_id] = win
+                    for entity_id in all_entities(room):
+                        dev_results[f"{room_id}|{entity_id}"] = win
         self.dev_results, self.room_energy = dev_results, room_energy
+        self._schedule_window_check(now)
         if apply:
             for room_id, room in rooms:
                 if room_id not in self.rooms or not room.get("enabled", True):
@@ -1471,7 +1563,7 @@ class HomeRhythmController:
             return
         self._log_foreign(entity_id, kind, name, ref, new)
         is_ac = entity_id in room_acs(self.rooms[room_id])
-        if result and (result.rule == E.RULE_SEASON or (result.rule in (E.RULE_AWAY, E.RULE_ABSENT) and not is_ac)):
+        if result and (result.rule in (E.RULE_SEASON, E.RULE_WINDOW) or (result.rule in (E.RULE_AWAY, E.RULE_ABSENT) and not is_ac)):
             self.hass.async_create_task(self.async_save())
             return  # Sommer/Urlaub haben Vorrang, Gerät wird beim nächsten Abgleich zurückgesetzt
         # Klimaanlage unterwegs von Hand eingeschaltet (z. B. vorkühlen vor der Heimkehr): als Hand-Änderung merken,
@@ -1876,6 +1968,7 @@ class HomeRhythmController:
         self._validate_entities(room_id, all_entities(room))
         # 0.9.5: Art, Temperaturquelle, Korrektur – fehlt etwas, bleibt es beim bisherigen Verhalten
         room.update(RT.normalize(data, old, self.derive_kind(room)))
+        room["window"] = WIN.normalize(data["window"] if "window" in data else old.get("window"), old.get("window"))  # 0.13.0
         room["controls"] = CT.normalize(data["controls"] if "controls" in data else old.get("controls"), all_entities(room), self.hass)
         if room["default_level"] not in E.PLAN_LEVELS:
             raise ValueError("Unbekannte Standard-Stufe")
@@ -1888,6 +1981,8 @@ class HomeRhythmController:
         await self.async_save()
         if is_new or entity_changed:
             self._track_climates()
+        elif (old.get("window") or {}).get("contacts") != room["window"]["contacts"]:
+            self._track_windows()
         elif old.get("controls") != room["controls"]:
             self.controls.track()
         if is_new:
@@ -2469,6 +2564,7 @@ class HomeRhythmController:
                     "result": self._result_dict(room_id),
                     "today": self.today_info(room_id),
                     "room_temp": rt,
+                    "window_state": self.window_info(room_id, room),  # 0.13.0
                     "rule_texts": [E.rule_text(x) for x in room.get("rules") or []],
                     "active_rule": E.rule_text(ar_) if (ar_ := E.matching_rule(room, modes)) else None,
                     "manual": {
@@ -2629,6 +2725,7 @@ class HomeRhythmController:
             "ha_import": self.ha_import.summary() if self.ha_import else None,  # 0.11.0: nur Anzahl, Meldungen, heutige HA-Schaltungen
             "humidity_sensors": self._humidity_sensor_list(),
             "temperature_sensors": self._temperature_sensor_list(),
+            "contact_sensors": self._contact_sensor_list(),  # 0.13.0
             "control_candidates": self.controls.candidates(),
             "default_temps": E.DEFAULT_LEVEL_TEMPS,
             "now": dt_util.now().isoformat(),
@@ -2659,6 +2756,19 @@ class HomeRhythmController:
             if e.domain == "climate" and e.device_id in mode_devices:
                 out.add(e.entity_id)
         return out
+
+    def _contact_sensor_list(self) -> list[dict[str, Any]]:
+        """0.13.0: Fenster-/Türkontakte (binary_sensor window/door/opening/garage_door) mit Bereich und Zustand."""
+        ent_reg = er.async_get(self.hass)
+        out = []
+        for st in self.hass.states.async_all("binary_sensor"):
+            e = ent_reg.async_get(st.entity_id)
+            dc = st.attributes.get("device_class") or (e and (e.device_class or e.original_device_class))
+            if dc not in WIN.CONTACT_CLASSES or (e and e.disabled_by):
+                continue
+            out.append({"entity_id": st.entity_id, "name": st.attributes.get("friendly_name") or st.entity_id,
+                        "area_id": self._area_of(e) if e else None, "state": st.state, "device_class": dc})
+        return sorted(out, key=lambda x: x["name"].lower())
 
     def _temperature_sensor_list(self) -> list[dict[str, Any]]:
         """Alle Temperatursensoren (Registry + Zustände) mit Bereich und Wert – für die Auswahl im Raum."""

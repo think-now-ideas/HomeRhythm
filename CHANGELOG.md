@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.13.0
+- **Neu: Fenster & Türen je Raum** (Raum bearbeiten → Geräte → „Fenster & Türen“). Fenster- und Türkontakte des Bereichs ankreuzen (andere Bereiche einblendbar). Ist einer offen, heizt der Raum nicht:
+  - **Verzögerung:** Heizung aus nach 0 s / 30 s / 1 / 2 / 5 min (Standard 1 min – kurz Lüften zählt nicht), wieder heizen 0 s / 30 s / 1 / 2 min nach dem Schließen (Standard 30 s). Die Zeitpunkte werden genau getroffen, nicht erst im Minutentakt.
+  - **Was passiert:** Thermostat aus (Frostschutz des Geräts bleibt) oder auf 5 / 7 / 10 / 12 °C für Thermostate ohne „aus“. Gilt auch für Klimaanlagen im Raum.
+  - **Danach gilt der Plan – so, wie er dann ist.** Das „aus“ ist keine Hand-Änderung; eine Hand-Änderung von vorher bleibt erhalten. Wird bei offenem Fenster am Thermostat gedreht, setzt HomeRhythm es wieder zurück (Fenster hat Vorrang).
+  - **Ausfall:** Ist ein Kontakt nicht erreichbar, wird geheizt (nie wegen eines Ausfalls kalt) – mit Hinweis unter Meldungen.
+  - **Anzeige:** Etikett „🪟 Fenster“ am Raum („offen seit 11:52 · Heizung aus“, „aus ab …“, „heizt wieder ab …“), Grund in der Raumzeile; optional Meldung, wenn länger als 30 min offen.
+  - **Hinweise:** Better Thermostat mit eigenen Fensterkontakten wird angezeigt (nicht doppelt eintragen); eigene Fenstererkennung von Thermostaten darf an bleiben.
+
 ## 0.12.7
 - **Karte springt nicht mehr nach oben** (vor allem am iPad/iPhone in Einstellungen von Räumen und Abläufen). Bisher ersetzte jede Aktualisierung (etwa alle 30 s und bei jeder Änderung) den ganzen Inhalt: Grafiken verschwanden kurz, die Karte wurde kürzer, Safari verlor die Scrollposition. Jetzt gleicht die Karte nur ab, was sich geändert hat – Scrollposition, Eingaben, offene Auswahlen und Grafiken bleiben stehen; ohne Änderung passiert gar nichts. Gilt auch für die Fenster „Bedienen“ und „Funk“.
 - Raumsensoren: interne Gerätewerte (Chip-, CPU- und Gerätetemperaturen, z. B. eines Zigbee-Sticks; Diagnose-Entitäten) werden nicht mehr als Raumtemperatur angeboten.

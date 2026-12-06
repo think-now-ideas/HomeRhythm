@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.12.7";
+export const V2_VERSION = "0.13.0";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -141,6 +141,14 @@ const CSS = `
   .v2 .save{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;border:1px solid var(--v2line);border-radius:12px;padding:8px 10px;margin-top:12px;background:var(--card-background-color,#fff);box-shadow:0 -2px 8px rgba(0,0,0,.08)}
   .v2 .save .err{color:var(--v2err);font-size:13.5px}
   .v2 .v2set{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
+  .v2 .v2col{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .v2 .winsub{font-weight:600;margin:12px 0 4px}
+  .v2 .winrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0}
+  .v2 .winrow select{width:auto}
+  .v2 .winopen{color:#d9534f;font-weight:600}
+  .v2 .winhint{background:var(--v2soft);border-radius:8px;padding:8px 10px;font-size:13px;margin-top:10px}
+  .v2 .winhint.warn{background:#fff4e0;color:#8a5a00}
+  .v2 .tag.win{background:#e1effa;color:#1f6fa3}
   .v2 .v2box{border:1px solid var(--v2line);border-radius:12px;padding:10px 12px;min-width:0}.v2 .v2box h3{margin:0 0 8px;font-size:15px}
   .v2 .v2box h3.step{margin:0 0 8px;font-size:15px}.v2 .v2box h3.step b{display:none}.v2 .v2set > .sec{border:1px solid var(--v2line);border-radius:12px;padding:10px 12px;margin:0;grid-column:1/-1}
   .v2 .vbtn.on{background:rgba(3,169,244,.14);border-color:var(--primary-color);color:var(--primary-color)}
@@ -314,6 +322,7 @@ const M = {
     if (this._stuck(r).length) return ["r", "übernimmt nicht", this._stuckWhy(r)];
     if (c.state === "unavailable" || c.some_unavailable) return ["r", "nicht erreichbar", "Thermostat nicht erreichbar"];
     if (this._ownSensor(r).length) return ["r", "misst selbst", this._ownWhy(r)];
+    { const wt = this._winText(r); if (wt) return ["win", "🪟 Fenster", wt]; }  // 0.13.0
     if (this._radioYellow(r).length) return ["o", "Funk", this._attentionWhy(r)];
     if ((r.hints || []).length) return ["o", "fremd gesteuert", (r.hints[0] || {}).text || ""];
     if (r.kind_hint) return ["o", "Art passt nicht", "Art passt nicht zu den Thermostaten"];
@@ -342,6 +351,8 @@ const M = {
       if (this._ownSensor(r).length) out.act.push({ c: "r", t: "misst selbst", n: r.name, d: this._ownWhy(r), a: ["v2room", r.id] });
       else if (this._radioYellow(r).length) out.look.push({ c: "o", t: "Funk", n: r.name, d: this._attentionWhy(r), a: ["v2room", r.id] });
       for (const h of r.hints || []) out.look.push({ c: "o", t: "fremd", n: r.name, d: h.text, a: ["v2room", r.id] });
+      if (r.window_state && r.window_state.long) out.look.push({ c: "o", t: "Fenster", n: r.name, d: `${this._winText(r)} – seit über 30 min offen`, a: ["v2room", r.id] });  // 0.13.0
+      if (r.window_state && (r.window_state.unavailable || []).length) out.look.push({ c: "o", t: "Fenster", n: r.name, d: `Kontakt nicht erreichbar: ${r.window_state.unavailable.join(", ")} – solange wird geheizt`, a: ["v2room", r.id] });
       // 0.10.2: lange Hand-Änderung über dem Plan, regelmäßiges Drehen von Hand (nur Tipp)
       const ml = r.manual_long;
       if (ml) out.look.push({ c: "h", t: "Hand", n: r.name, d: `${when(ml.since, d.now)} von Hand auf ${num(ml.temperature)} ° – Plan wäre ${ml.plan_temperature == null ? "aus" : `${ml.plan_level || ""} ${num(ml.plan_temperature)} °`}. Zurück zum Plan?`, a: ["v2room", r.id] });
@@ -836,7 +847,7 @@ const M = {
             <option value="0" ${room.linked === false ? "selected" : ""}>einzeln – jedes eigene Hand-Änderung</option></select></label></div>` : ""}
           ${room.kind === "direct" ? `<label class="hint" style="display:flex;gap:6px;align-items:flex-start;margin-top:8px"><input type="checkbox" data-a="field" data-f="keep_device_mode" ${room.keep_device_mode ? "checked" : ""}> <span>Thermostat-Modus nicht ändern – „auto“ (eigener Wochenplan im Gerät) ist gewollt. Sonst stellt HomeRhythm ein Thermostat auf „auto“ zurück auf Heizen (höchstens 3× in 24 h).</span></label>` : ""}
           <button class="btn" style="margin-top:6px" data-a="allthermo">${ed.all ? "Nur Thermostate dieser Art im Bereich zeigen" : "Alle Thermostate zeigen"}</button></div>
-        <div class="v2box"><h3>Ventil</h3>${(r.climates || []).filter((c) => !c.gone).map((c) => `<div style="margin-bottom:6px"><b>${esc(c.name)}</b>${this._heatHtml(c.heat) || `<div class="vhint">noch keine Angabe</div>`}</div>`).join("") || `<div class="none">keine Thermostate</div>`}</div>
+        <div class="v2col"><div class="v2box"><h3>Ventil</h3>${(r.climates || []).filter((c) => !c.gone).map((c) => `<div style="margin-bottom:6px"><b>${esc(c.name)}</b>${this._heatHtml(c.heat) || `<div class="vhint">noch keine Angabe</div>`}</div>`).join("") || `<div class="none">keine Thermostate</div>`}</div>${this._winEditorHtml(r, room)}</div>
         <div class="v2box"><h3>Raumtemperatur jetzt</h3>${this._rtHtml(r)}<hr style="border:0;border-top:1px solid var(--v2line);margin:10px 0">${noStep(this._rtEditorHtml(room))}</div>
         <div class="v2box">${noStep(this._ctlEditorHtml(room))}</div>
         <div class="v2box"><h3>Luftfeuchte</h3>${this._humHtml(room)}</div></div>`;
@@ -852,6 +863,45 @@ const M = {
         <label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" data-a="field" data-f="enabled" ${room.enabled ? "checked" : ""}> HomeRhythm steuert diesen Raum</label>
         ${this._admin ? `<div style="margin-top:10px"><button class="btn warn" data-a="delete">Raum entfernen</button></div>` : ""}</div>
       <div class="v2box" style="grid-column:1/-1"><h3>Von außen geändert${(r.foreign || []).length ? ` (${r.foreign.length})` : ""}</h3>${foreign || `<div class="none">nichts in letzter Zeit</div>`}</div></div>`;
+  },
+
+  // ---------------------------------------------------------------- 0.13.0: Fenster & Türen
+  /** Abschnitt „Fenster & Türen“ im Raum-Editor (Reiter Geräte). */
+  _winEditorHtml(r, room) {
+    const d = this._data, w = room.window || { contacts: [] }, all = d.contact_sensors || [], ed = this._editor || {};
+    const chosen = new Set(w.contacts || []);
+    const list = all.filter((c) => chosen.has(c.entity_id) || ed.winAll || !room.area_id || c.area_id === room.area_id);
+    const areaName = (id) => ((d.areas || []).find((a) => a.id === id) || {}).name || "";
+    const ws = r.window_state || {};
+    const st = (c) => c.state === "on" ? `<small class="winopen">offen</small>` : ["unavailable", "unknown"].includes(c.state) ? `<small class="warnt">nicht erreichbar</small>` : `<small>zu</small>`;
+    const rows = list.map((c) => `<label class="rtsub"><input type="checkbox" data-a="win" data-f="contact" data-v="${esc(c.entity_id)}" ${chosen.has(c.entity_id) ? "checked" : ""}> ${esc(c.name)}${room.area_id && c.area_id && c.area_id !== room.area_id ? ` <small class="warnt">· ${esc(areaName(c.area_id))}</small>` : ""} ${st(c)}</label>`).join("")
+      || `<div class="hint">Im Bereich ist kein Fenster- oder Türkontakt.</div>`;
+    const dur = (s) => s === 0 ? "sofort" : s < 60 ? `${s} s` : `${s / 60} min`;
+    const sel = (f, vals) => `<select class="inp" data-a="win" data-f="${f}">${vals.map((v) => `<option value="${v}" ${Number(w[f]) === v ? "selected" : ""}>${dur(v)}</option>`).join("")}</select>`;
+    const trv = (r.climates || []).some((c) => /sonoff/i.test(c.name || "") || /trv/i.test(c.entity_id));
+    const opts = chosen.size ? `
+      <div class="winsub">Wann</div>
+      <label class="winrow">Heizung aus nach ${sel("off_delay", [0, 30, 60, 120, 300])}</label>
+      <div class="hint" style="margin-top:-2px">Kurz Lüften oder Tür auf/zu zählt nicht.</div>
+      <label class="winrow">Wieder heizen nach dem Schließen ${sel("on_delay", [0, 30, 60, 120])}</label>
+      <div class="winsub">Was passiert</div>
+      <label class="rtsub"><input type="radio" name="winact" data-a="win" data-f="action" value="off" ${w.action !== "frost" ? "checked" : ""}> Thermostat aus <small>(Frostschutz des Geräts bleibt aktiv)</small></label>
+      <label class="rtsub"><input type="radio" name="winact" data-a="win" data-f="action" value="frost" ${w.action === "frost" ? "checked" : ""}> auf <select class="inp" data-a="win" data-f="frost" style="width:auto">${[5, 7, 10, 12].map((v) => `<option value="${v}" ${Number(w.frost) === v ? "selected" : ""}>${v}</option>`).join("")}</select> °C stellen <small>(für Thermostate ohne „aus“)</small></label>
+      <label class="rtsub"><input type="checkbox" data-a="win" data-f="long_warn" ${w.long_warn !== false ? "checked" : ""}> Meldung, wenn länger als 30 min offen</label>
+      ${trv ? `<div class="winhint">Thermostate mit eigener Fenstererkennung (Temperatursturz) dürfen sie anlassen – HomeRhythm reagiert auf den Kontakt meist früher.</div>` : ""}
+      ${(ws.bt_contacts || []).length ? `<div class="winhint warn">Better Thermostat hat schon eigene Fensterkontakte: <b>${esc(ws.bt_contacts.join(", "))}</b>. Bitte nur an einer Stelle eintragen – sonst schalten beide.</div>` : ""}`
+      : `<div class="hint" style="margin-top:6px">Kein Kontakt gewählt – Fenster werden nicht beachtet.</div>`;
+    return `<div class="v2box"><h3>Fenster &amp; Türen</h3><div class="hint">Ist eins davon offen, heizt der Raum nicht. Danach geht es mit dem Plan weiter.</div>
+      ${rows}<button class="linkbtn" data-a="winall">${ed.winAll ? "Nur Kontakte aus diesem Bereich" : "Kontakte aus anderen Bereichen zeigen"}</button>${opts}</div>`;
+  },
+  /** Kurztext für Raumzeile/Etikett: offen seit … · Heizung aus / aus in … / heizt wieder in … */
+  _winText(r) {
+    const ws = r.window_state; if (!ws) return null;
+    const t = (iso) => iso ? new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
+    if (ws.active && ws.since) return `Fenster offen seit ${t(ws.since)} · Heizung aus`;
+    if (ws.active && ws.on_at) return `Fenster zu · heizt wieder ab ${t(ws.on_at)}`;
+    if ((ws.open || []).length) return `Fenster offen seit ${t(ws.since)} · aus ab ${t(ws.off_at)}`;
+    return null;
   },
 
   // ---------------------------------------------------------------- 0.10.2: Tipps, lange Hand-Änderung
@@ -1237,7 +1287,7 @@ const M = {
     const st = this._v2State(), ed = this._editor;
     if (!ed || !ed.v2 || ed.room.id !== r.id) return;
     const room = JSON.parse(JSON.stringify(ed.room));
-    for (const k of ["result", "today", "room_temp", "rule_texts", "active_rule", "manual", "climate", "energy", "hints", "kind_hint", "humidity", "devices", "dismissed_count", "foreign", "climates"]) delete room[k];
+    for (const k of ["window_state", "result", "today", "room_temp", "rule_texts", "active_rule", "manual", "climate", "energy", "hints", "kind_hint", "humidity", "devices", "dismissed_count", "foreign", "climates"]) delete room[k];
     room.levels = Object.fromEntries(Object.entries(room.levels).map(([k, v]) => [k, Number(v)]));
     try {
       await this._ws({ type: "home_rhythm/room/save", room });
@@ -2289,7 +2339,8 @@ const M = {
     const s3 = this._v3State(), atNow = this._atNow(), open = s3.open.has(x.k), editing = s3.edit === x.k;
     const COLORS = (this._v2Shared || {}).COLORS || {};
     if (x.t === "room") {
-      const r = x.r, lr = x.lr, off = r.hvac === "off", tag = this._v2RoomTag(lr);
+      const win = atNow && x.lr && x.lr.window_state && x.lr.window_state.active;  // 0.13.0: Fenster offen → Heizung aus (statt Plan anzeigen)
+      const r = win ? { ...x.r, hvac: "off", reason: this._winText(x.lr), next_at: null, level_name: "Fenster" } : x.r, lr = x.lr, off = r.hvac === "off", tag = this._v2RoomTag(lr);
       let ico, icoT;
       if (atNow) [ico, icoT] = this._icon(lr);
       else [ico, icoT] = r.manual ? ["✋", "Hand-Änderung"] : off ? ["⏻", "aus"] : r.level === "nacht" || r.level === "absenkung" ? ["💤", r.level_name || r.level] : ["🔥", "warm"];
@@ -2299,10 +2350,10 @@ const M = {
       const hl = s3.hl && s3.hl.has(x.k) ? "v3hl" : "";
     const row = `<div class="ovr2 v3r ${hl} ${r.paused ? "off" : ""} ${open ? "open" : ""}" data-a="v3open" data-v="${esc(x.k)}">
         <button class="ico icob" data-a="qroom" data-v="${esc(r.id)}" title="${esc(icoT)} – antippen: bedienen">${ico}</button>
-        <span class="nm"><span class="v3nm">${esc(r.name)}${tag ? ` <span class="tag ${tag[0]}" title="${esc(tag[2] || "")}">${esc(tag[1])}</span>` : ""}</span></span>
+        <span class="nm"><span class="v3nm">${esc(r.name)}${tag && !(win && tag[0] === "win") ? ` <span class="tag ${tag[0]}" title="${esc(tag[2] || "")}">${esc(tag[1])}</span>` : ""}</span></span>
         <span class="num">${atNow ? num((lr.climate || {}).current_temperature) + " °" : "–"}<small>Ist</small></span>
         <span class="num">${r.paused ? "–" : off ? "aus" : num(r.temperature) + " °"}<small>Soll</small></span>
-        <span class="why">${r.paused ? "" : `<span class="lvl" style="background:${COLORS[lvl] || "#888"}">${esc(off ? "aus" : r.level_name || r.level)}</span>`}<span class="txt">${esc(why)}</span></span>
+        <span class="why">${r.paused ? "" : `<span class="lvl" style="background:${win ? "#1f6fa3" : COLORS[lvl] || "#888"}">${esc(win ? "🪟 Fenster" : off ? "aus" : r.level_name || r.level)}</span>`}<span class="txt">${esc(why)}</span></span>
         <span class="chev">${open ? "⌃" : "›"}</span></div>`;
       return row + (editing ? this._v3RoomEdit(lr) : open ? this._v3RoomExp(lr) : "");
     }

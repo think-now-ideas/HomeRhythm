@@ -44,6 +44,7 @@ RULE_ABSENT = "absent"
 RULE_ROOM = "room"  # Raumregel ("Wenn Ereignis = Gäste, dann Komfort")
 RULE_TODAY = "today"  # "Heute anders" für einen Raum
 RULE_PARTY = "party"  # Ereignis Party in Party-Räumen
+RULE_WINDOW = "window"  # 0.13.0: Fenster/Tür offen – Heizung aus (keine Hand-Änderung)
 
 EVENTS = ("keins", "Party", "Gäste")
 

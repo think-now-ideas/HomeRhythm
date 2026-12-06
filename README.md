@@ -171,8 +171,22 @@ Im Raum-Editor beim Gerät die Rolle **Klimaanlage** wählen. HomeRhythm verglei
 mindestens zwei Punkte). Die Karte zeigt, ab welcher Außentemperatur das Klima billiger ist. Dazu: Heizkörper als
 Reserve, „Heizkörper helfen mit“, Einsatzgrenze, nachts kein Klima, Kühlen in der Heißphase mit optionalem Vorkühlen.
 
+### Fenster & Türen (ab 0.13.0)
+
+Raum bearbeiten → **Geräte** → „Fenster & Türen“: Kontakte des Bereichs ankreuzen (`binary_sensor` mit Geräteklasse
+`window`, `door`, `opening` oder `garage_door`). Ist einer offen, heizt der Raum nicht:
+
+- **Verzögerung** bis „aus“ (Standard 1 min – kurz Lüften zählt nicht) und bis „wieder heizen“ nach dem Schließen
+  (Standard 30 s).
+- **Thermostat aus** oder – für Thermostate ohne „aus“ – auf eine feste Temperatur (5–12 °C). Klimaanlagen im Raum
+  gehen ebenfalls aus.
+- Danach gilt der **Plan, so wie er dann ist**. Das „aus“ ist keine Hand-Änderung; eine laufende Hand-Änderung bleibt.
+- Ist ein Kontakt **nicht erreichbar**, wird geheizt (Hinweis unter Meldungen).
+- Hat ein Better Thermostat schon eigene Fensterkontakte, zeigt HomeRhythm das an – bitte nur an einer Stelle eintragen.
+
 ### So entscheidet HomeRhythm (erste zutreffende Regel gewinnt)
 
+0. Fenster/Tür offen (nach der Verzögerung) → aus bzw. Frostschutz-Temperatur
 1. Jahreszeit ist keine Heiz-Jahreszeit → aus
 2. Raumregel, die sich auf den Urlaub bezieht
 3. Urlaub unterwegs → Urlaubstemperatur
