@@ -1,5 +1,11 @@
 # Änderungen
 
+## 0.14.2
+- **Behoben: Drehen am Thermostat wurde nach einem Funk-Aussetzer ignoriert** und nach etwa 10 Minuten wieder auf den vorherigen Wert gestellt (z. B. vormittags 20 °, abends zurück auf 18 ° → sprang auf 20 °).
+  - War das Thermostat kurz nicht erreichbar, galt danach 3 Minuten lang jede Änderung als Echo eines eigenen Befehls – auch wenn gar keiner gesendet war. Dasselbe konnte nach dem Speichern eines Raums passieren. Jetzt zählt sie sofort als Hand-Änderung.
+  - Kommt das Thermostat mit einem **anderen Sollwert** zurück als vor dem Aussetzer, gilt das als Hand-Änderung. Ausnahmen (der Plan bzw. die laufende Hand-Änderung gilt weiter): „auto“, „aus“, Höchstwert, noch laufender Befehl von HomeRhythm, die ersten 5 Minuten nach dem Start von Home Assistant.
+- **„Zuletzt von außen geändert“** zeigt jetzt auch Meldungen, die HomeRhythm bewusst nicht übernommen hat („alter Wert nach eigenem Befehl“), höchstens eine je Befehl.
+
 ## 0.14.1
 - **Tagesband auch bei Räumen – ein- und abwählbar** (Stufen in ihren Farben 0–24 Uhr, Strich für „jetzt“; wie bei den Abläufen). Von selbst ändert sich nichts:
   - **Karten:** im Editor „Tagesband zeigen“ an/aus (YAML `timeline: true|false`). Ohne Angabe wie bisher: Raumkarten Kompakt/Standard ohne Band, Groß (Tablet) und Ablauf-Karten mit Band.

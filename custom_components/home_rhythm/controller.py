@@ -156,6 +156,7 @@ class HomeRhythmController:
         self.results: dict[str, E.Result] = {}  # Raum (ohne Abweichung je Thermostat)
         self.dev_results: dict[str, E.Result] = {}  # "raum|climate.x" → Ergebnis für dieses Thermostat
         self._last_sent: dict[str, dict[str, Any]] = {}
+        self._before_gone: dict[str, tuple[str, float | None]] = {}  # 0.14.2: Modus und Sollwert vor „nicht erreichbar“
         # 0.10.0: „auto“ am Thermostat zurückgestellt (je Entität Zeitpunkte, 24 h) und „aufgegeben bis“
         self._auto_resets: dict[str, list[datetime]] = {}
         self._auto_gaveup: dict[str, datetime] = {}
@@ -1487,13 +1488,18 @@ class HomeRhythmController:
             return
         gone = (STATE_UNAVAILABLE, STATE_UNKNOWN)
         if new.state in gone:
+            if old.state not in gone:
+                self._before_gone[event.data["entity_id"]] = (old.state, _num(old.attributes.get(ATTR_TEMPERATURE)))
             # 0.9.17: zählt als Funkproblem – aber nicht in der Startphase (nach einem Neustart sind alle kurz weg)
             if old.state not in gone and (dt_util.utcnow() - self._started_at).total_seconds() > STARTUP_GRACE_SECONDS:
                 self.radio.went_offline(event.data["entity_id"], dt_util.utcnow())
                 self.schedule_save()
             return
         if old.state in gone:
-            # Gerät kommt (wieder) online – keine Hand-Änderung, beim nächsten Abgleich neu senden
+            # Gerät kommt (wieder) online – beim nächsten Abgleich neu senden. Keine Hand-Änderung, außer (0.14.2) der
+            # Sollwert ist ein anderer als vor dem Aussetzer: dann wurde inzwischen am Gerät gedreht.
+            before = self._before_gone.pop(event.data["entity_id"], None)
+            turned = self._turned_while_gone(event.data["entity_id"], before, new)
             self.radio.back_online(event.data["entity_id"], dt_util.utcnow())
             self.schedule_save()
             for rid in self.rooms:
@@ -1509,7 +1515,8 @@ class HomeRhythmController:
                     last.pop("prev", None)
                 else:
                     self._last_sent.pop(key, None)
-            return
+            if not turned:
+                return
         # 0.9.17: Zeitpunkt merken, zu dem ein hängender Befehl wirklich ankam (für „längste Verzögerung“)
         for rid in self.rooms:
             last = self._last_sent.get(f"{rid}|{event.data['entity_id']}")
@@ -1530,12 +1537,15 @@ class HomeRhythmController:
         if last:
             age = (dt_util.utcnow() - last["at"]).total_seconds()
             if age < GRACE_SECONDS and self._is_echo(new, last):
+                self._log_ignored(entity_id, new, last)
                 return  # Echo eines eigenen Befehls von einem trägen Gerät
             if age < SLOW_ECHO_SECONDS and not ctx.user_id and not ctx.parent_id and self._is_old_value(new, last):
+                self._log_ignored(entity_id, new, last)
                 return  # Fritz!DECT meldet nach dem Aufwachen noch einmal den alten Wert – keine Hand-Änderung
             if last.get("since") and not ctx.user_id and not ctx.parent_id and self._is_late_own(new, last):
                 # 0.9.17: ein eigener, schon überholter Befehl kam verspätet an → keine Hand-Änderung, Plan neu senden
                 self.radio.old_value_late(entity_id, dt_util.utcnow(), self._want_txt({"hvac": new.state, "temp": _num(new.attributes.get(ATTR_TEMPERATURE))}))
+                self._log_ignored(entity_id, new, last)
                 last["at"] = dt_util.utcnow() - timedelta(seconds=RESYNC_SECONDS)
                 self.schedule_save()
                 self.hass.async_create_task(self.async_update(apply=True))
@@ -1695,7 +1705,7 @@ class HomeRhythmController:
             return None
         return {"resets": len(times), "gave_up_until": until.isoformat() if until and now < until else None}
 
-    def _log_foreign(self, entity_id: str, kind: str, name: str, ref: str | None, new, note: str | None = None) -> None:
+    def _log_foreign(self, entity_id: str, kind: str, name: str, ref: str | None, new, note: str | None = None, ignored: bool = False) -> None:
         try:
             temp = float(new.attributes.get(ATTR_TEMPERATURE))
             t = f"{temp:g} °C"
@@ -1715,6 +1725,8 @@ class HomeRhythmController:
         entry = {"at": now.isoformat(), "kind": kind, "name": name, "ref": ref, "value": value, "minute": now.hour * 60 + now.minute}
         if note:
             entry["note"] = note
+        if ignored:
+            entry["ignored"] = True  # zählt nicht für „wird regelmäßig verstellt“
         log.append(entry)
         del log[:-40]
 
@@ -1782,6 +1794,8 @@ class HomeRhythmController:
         for e in self.foreign_log.get(entity_id, []):
             t = dt_util.parse_datetime(e["at"])
             if not t or t < cutoff or e["kind"] not in ("device", "automation", "script"):
+                continue
+            if e.get("ignored"):
                 continue
             if e["kind"] == "device" and str(e.get("value", "")).startswith("auto"):
                 continue
@@ -1892,13 +1906,41 @@ class HomeRhythmController:
         await self.async_save()
         self.hass.bus.async_fire(EVENT_UPDATED, {})
 
+    def _starting(self) -> bool:
+        return (dt_util.utcnow() - self._started_at).total_seconds() <= STARTUP_GRACE_SECONDS
+
+    def _turned_while_gone(self, entity_id: str, before: tuple[str, float | None] | None, new) -> bool:
+        """0.14.2: Kommt das Thermostat mit einem anderen Sollwert zurück als vor dem Aussetzer (am Gerät gedreht)?
+
+        Bewusst eng: nur „heat“ vorher und nachher (nicht „auto“ = Gerätezeitplan, nicht „aus“ – sonst bliebe ein Raum
+        nach einem Aussetzer kalt), kein Höchstwert, nicht in der Startphase und nicht, solange ein eigener Befehl
+        noch unterwegs war (dann ist unklar, woher der Wert stammt – der Plan gilt).
+        """
+        if before is None or before[0] != "heat" or new.state != "heat" or self._starting() or self._at_limit(new):
+            return False
+        cur = _num(new.attributes.get(ATTR_TEMPERATURE))
+        if cur is None or before[1] is None or abs(cur - before[1]) <= self._tolerance(new):
+            return False
+        return not any((self._last_sent.get(f"{rid}|{entity_id}") or {}).get("since") for rid in self.rooms)
+
+    def _log_ignored(self, entity_id: str, new, last: dict[str, Any]) -> None:
+        """0.14.2: Als alter Wert gewertete Meldung sichtbar machen – höchstens eine je eigenem Befehl (Protokoll ist kurz)."""
+        if last.get("ignored") or self._matches(new, last["want"]):
+            return
+        last["ignored"] = True
+        self._log_foreign(entity_id, "device", "am Gerät / extern", None, new,
+                          note="nicht übernommen (alter Wert nach eigenem Befehl)", ignored=True)
+        self.schedule_save()
+
     def _is_echo(self, new, last: dict[str, Any]) -> bool:
         """Meldet das Gerät nur unseren Befehl oder noch den alten Wert? Alles andere ist eine echte Änderung."""
         if self._matches(new, last["want"]):
             return True
         prev = last.get("prev")
         if prev is None:
-            return True
+            # 0.14.2: Es wurde gar nichts gesendet (Gerät hatte den Wert schon, z. B. nach einem Funk-Aussetzer) → es gibt
+            # keinen alten Wert, der nachhallen könnte. Nur direkt nach dem HA-Start noch Geduld: Werte treffen erst ein.
+            return self._starting()
         prev_state, prev_temp = prev
         if new.state != prev_state:
             return False
