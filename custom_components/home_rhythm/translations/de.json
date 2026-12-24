@@ -16,7 +16,9 @@
           "presence_entity": "Anwesenheit (z. B. zone.home – 0 Personen = niemand zu Hause)",
           "summer_value": "Wert für Sommer (für „Jahreszeit automatisch“)",
           "holiday_as": "Heizung an Feiertagen wie",
-          "vacation_as": "Heizung bei „Urlaub zu Hause“ wie"
+          "vacation_as": "Heizung bei „Urlaub zu Hause“ (Mo–Fr) wie",
+          "christmas_eve_holiday": "Heiligabend heizt wie ein Feiertag",
+          "new_years_eve_holiday": "Silvester heizt wie ein Feiertag"
         }
       },
       "energy": {
@@ -68,7 +70,9 @@
           "presence_entity": "Anwesenheit (z. B. zone.home – 0 Personen = niemand zu Hause)",
           "summer_value": "Wert für Sommer (für „Jahreszeit automatisch“)",
           "holiday_as": "Heizung an Feiertagen wie",
-          "vacation_as": "Heizung bei „Urlaub zu Hause“ wie"
+          "vacation_as": "Heizung bei „Urlaub zu Hause“ (Mo–Fr) wie",
+          "christmas_eve_holiday": "Heiligabend heizt wie ein Feiertag",
+          "new_years_eve_holiday": "Silvester heizt wie ein Feiertag"
         }
       },
       "energy": {

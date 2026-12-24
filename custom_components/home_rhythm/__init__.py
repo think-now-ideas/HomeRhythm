@@ -84,6 +84,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await controller.async_load()
     controller.runner = FlowRunner(hass, controller)
     controller.runner.load(controller.stored_flows)
+    await hass.async_add_import_executor_job(controller.runner.preload_holidays)  # 0.15.0
     from .ha_import import ImportManager  # noqa: PLC0415 – 0.11.0
     controller.ha_import = ImportManager(hass, controller)
     controller.ha_import.load(controller.stored_import)

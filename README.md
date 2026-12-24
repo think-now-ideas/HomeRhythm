@@ -33,7 +33,7 @@ Home-Assistant-Automation** anlegen lassen.
 
 | Bereich | Was es kann |
 |---|---|
-| **Heizung & Klima** | Räume aus HA-Bereichen, mehrere Thermostate pro Raum (gemeinsam oder einzeln, mit Abweichung ± °C), Stufen (Komfort, Absenkung, Nacht, Booster + bis zu 4 eigene), Wochenplan Mo–Fr / Sa / So+Feiertag, Hand-Änderungen mit Ablaufzeit und ✕ zum Zurücksetzen, Better Thermostat und Versatile Thermostat werden erkannt, Verlauf, Luftfeuchte. |
+| **Heizung & Klima** | Räume aus HA-Bereichen, mehrere Thermostate pro Raum (gemeinsam oder einzeln, mit Abweichung ± °C), Stufen (Komfort, Absenkung, Nacht, Booster + bis zu 4 eigene), Wochenplan Mo–Fr / Sa / So, dazu Feiertag und Urlaub zu Hause (wie ein anderer Tag oder eigene Zeiten), Hand-Änderungen mit Ablaufzeit und ✕ zum Zurücksetzen, Better Thermostat und Versatile Thermostat werden erkannt, Verlauf, Luftfeuchte. |
 | **Hausmodi** | Jahreszeit (auch automatisch nach Außentemperatur), Urlaub zu Hause / unterwegs, Feiertag (Workday), Anwesenheit, Ereignis (Party, Gäste), Anlass Weihnachten, „Heute anders“ pro Raum, Raumregeln. |
 | **Klimaanlage** | Heizt mit, wenn sie billiger ist als Gas (COP-Kurve, Gas- und Strompreis, Wirkungsgrad), Heizkörper als Reserve, Kühlen in der Heißphase mit Vorkühlen. |
 | **Abläufe – Zeitpläne** | Rollläden oder Licht/Steckdosen frei gruppieren (einzeln oder per Bereich, Etage, Label), Schaltpunkte nach Uhrzeit oder Sonne ± Minuten mit „frühestens/spätestens“, Arbeitstag/freier Tag/Wochentage, Bedingungen mit UND/ODER-Gruppen, „nur falls nötig“, „nachprüfen & wiederholen“, Urlaubssimulation, „Nächsten Schaltpunkt überspringen“. |
@@ -145,15 +145,20 @@ können bedienen, aber keine Einstellungen ändern.
 **Räume** entstehen aus Home-Assistant-Bereichen: Einrichtung → Bereich → **Hinzufügen**. Alle Thermostate des
 Bereichs sind vorausgewählt. Ein Thermostat gehört immer nur zu einem Raum.
 
-- **Stufen** mit Temperatur pro Raum, **Zeiten** für Mo–Fr, Samstag und Sonntag/Feiertag (`6:30`, `0630` oder `6`).
+- **Stufen** mit Temperatur pro Raum, **Zeiten** für Mo–Fr, Samstag, Sonntag und besondere Tage (`6:30`, `0630` oder `6`).
 - **Hand-Änderung:** Stellt jemand am Thermostat, in der App oder per Sprache um, gilt das bis zum nächsten Wechsel
   im Plan (oder 30 min … 4 h, einstellbar). **✕** am Schild oder „Zurück zum Plan“ beendet sie sofort.
 - **Mehrere Thermostate:** *gemeinsam* (eine Hand-Änderung gilt für alle) oder *einzeln*; jedes mit Abweichung ± °C.
 - **Better Thermostat / Versatile Thermostat** werden erkannt: Gesteuert wird der Regler, das Gerät darunter wird
   ausgeblendet, damit nicht zwei Stellen dasselbe Ventil stellen.
 - **Luftfeuchte** automatisch: Sensor aus BT/VT, sonst am Thermostat (z. B. FRITZ!DECT 440), sonst Raumsensor im Bereich.
-- **Verknüpfte Tage (ab 0.10.0):** Samstag „wie Mo–Fr“, Sonntag/Feiertag „wie Mo–Fr“ oder „wie Samstag“ – ändert sich
+- **Verknüpfte Tage (ab 0.10.0):** Samstag „wie Mo–Fr“, Sonntag „wie Mo–Fr“ oder „wie Samstag“ – ändert sich
   die Vorlage, ziehen die verknüpften Tage mit. Wird ein verknüpfter Tag selbst geändert, löst sich die Verknüpfung.
+- **Feiertag und Urlaub zu Hause (ab 0.15.0):** eigene Zeilen im Heizplan (UI v3: Raum bearbeiten → Plan). *Feiertag* und
+  *Urlaub Mo–Fr* folgen dem Haus-Standard (Einrichtung → Hausmodi & Voraussetzungen), einem anderen Tag oder haben eigene
+  Zeiten; *Urlaub Sa/So* bleibt ohne Änderung wie Samstag und Sonntag. Heiligabend und Silvester können hausweit wie ein
+  Feiertag heizen. Feiertage zählen nur Mo–Fr. In der aufgeklappten Raumzeile: **Wochenplan** oder **Nächste 7 Tage** (mit
+  Datum – was wirklich geheizt wird).
 - **Thermostat auf „auto“ (ab 0.10.0):** Viele Zigbee-Thermostate haben einen eigenen Wochenplan („auto“). Bei der Art
   „Thermostat direkt“ wertet HomeRhythm Sollwert-Wechsel in „auto“ nicht als Hand-Änderung, sondern stellt das Gerät
   einmal zurück auf „Heizen“ (vermerkt unter „Von außen geändert“). Nach dem 3. Mal in 24 h hört HomeRhythm auf und
@@ -193,7 +198,7 @@ Raum bearbeiten → **Geräte** → „Fenster & Türen“: Kontakte des Bereich
 4. Hand-Änderung
 5. „Heute“ / Ausnahme (Stufe von … bis …, wie Mo–Fr / Sonntag, niemand im Raum) / Party (Party-Räume)
 6. übrige Raumregeln
-7. Feiertag oder Urlaub zu Hause → Sonntagsplan (wählbar: wie Mo–Fr, Samstag oder Sonntag – Einstellungen → Hausmodi)
+7. Feiertag, dann Urlaub zu Hause (Standard Mo–Fr: Sonntagsplan; hausweit oder je Raum einstellbar)
 8. Wochenplan
 
 ---

@@ -33,7 +33,9 @@ from .const import (
     AUTO_RESET_MAX,
     LONG_MANUAL_SECONDS,
     CONF_HOLIDAY_AS,
+    CONF_NEW_YEARS_EVE,
     CONF_VACATION_AS,
+    CONF_XMAS_EVE,
     CONF_AWAY_TEMP,
     CONF_BOILER_EFF,
     CONF_COOL_VALUES,
@@ -455,7 +457,10 @@ class HomeRhythmController:
         work_state = self.hass.states.get(o[CONF_WORKDAY_ENTITY]) if o[CONF_WORKDAY_ENTITY] else None
         now = dt_util.now()
         # Workday ist am Wochenende ohnehin "off"; als Feiertag zählt nur Mo–Fr.
-        holiday = bool(work_state and work_state.state == "off" and now.weekday() < 5)
+        if self.runner:
+            holiday = self.heat_holiday(now.date())  # heute entscheidet der Sensor; fällt er aus, die Feiertagsliste
+        else:
+            holiday = bool(work_state and work_state.state == "off" and now.weekday() < 5)
         cool_values = [v.strip() for v in str(o.get(CONF_COOL_VALUES) or "").split(",") if v.strip()]
         cooling = bool(season_state) and season in cool_values and not heating
         return E.Modes(
@@ -466,6 +471,7 @@ class HomeRhythmController:
             away=vac == o[CONF_AWAY_VALUE],
             home_vacation=vac == o[CONF_HOME_VALUE],
             holiday_today=holiday,
+            holidays=self.holidays_around(now.date()),
             away_temp=float(o[CONF_AWAY_TEMP]),
             vacation_label=vac,
             event=self.event,
@@ -474,6 +480,37 @@ class HomeRhythmController:
             holiday_as=o.get(CONF_HOLIDAY_AS) or "so",
             vacation_as=o.get(CONF_VACATION_AS) or "so",
         )
+
+    def extra_holiday(self, day: date) -> str | None:
+        """0.15.0: Heiligabend / Silvester, falls sie hausweit „wie ein Feiertag“ heizen sollen."""
+        if (day.month, day.day) == (12, 24) and self.options[CONF_XMAS_EVE]:
+            return "Heiligabend"
+        if (day.month, day.day) == (12, 31) and self.options[CONF_NEW_YEARS_EVE]:
+            return "Silvester"
+        return None
+
+    def heat_holiday(self, day: date, sim: set[str] | None = None) -> bool:
+        """Heizt dieser Tag als Feiertag? Nur Mo–Fr. Ohne Workday-Sensor gibt es keine gesetzlichen Feiertage."""
+        if day.weekday() >= 5:
+            return False
+        if (sim and day.isoformat() in sim) or self.extra_holiday(day):
+            return True
+        return bool(self.runner and self.options[CONF_WORKDAY_ENTITY] and self.runner.is_holiday(day))
+
+    def holidays_around(self, day: date) -> frozenset[str]:
+        """Feiertage rund um einen Tag: laufende Woche rückwärts, gut eine Woche voraus (Vorschau, „bis …“)."""
+        return frozenset(d.isoformat() for i in range(-7, 10) if self.heat_holiday(d := day + timedelta(days=i)))
+
+    def holiday_label(self, day: date) -> str | None:
+        """Name des Feiertags für die Anzeige (auch am Wochenende, dort ohne Wirkung)."""
+        if name := self.extra_holiday(day):
+            return name
+        return self.runner.holiday_name(day) if self.runner and self.options[CONF_WORKDAY_ENTITY] else None
+
+    async def async_set_days(self, settings: dict[str, Any]) -> None:
+        """0.15.0: hausweite Einstellungen für Feiertag und Urlaub zu Hause (geprüft im Websocket-Befehl)."""
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, **settings})
+        await self.async_update(apply=True)
 
     def modes_assumed(self, assume: dict[str, Any] | None) -> E.Modes:
         """Hausmodi „angenommen“ (Übersicht, nur Anzeige): Jahreszeit, Urlaub, Anwesenheit, Ereignis, Weihnachten.
@@ -1982,7 +2019,10 @@ class HomeRhythmController:
             "climate_entities": self._entities_from(data, old),
             "levels": self._levels(data.get("levels") or old.get("levels") or E.DEFAULT_LEVEL_TEMPS),
             "default_level": data.get("default_level") or old.get("default_level") or "absenkung",
-            "schedule": E.normalize_schedule(data.get("schedule") if "schedule" in data else old.get("schedule")),
+            # 0.15.0: Kennt der Absender die eigenen Pläne für Feiertag/Urlaub nicht (UI v1, ältere Sicherung), bleiben die bisherigen
+            "schedule": E.normalize_schedule({**{k: v for k, v in (old.get("schedule") or {}).items() if k in E.SPECIAL_TYPES}, **(data.get("schedule") or {})}
+                                             if "schedule" in data else old.get("schedule")),
+            "special_like": E.normalize_special(data.get("special_like") if "special_like" in data else old.get("special_like")),  # 0.15.0
             "manual_mode": str(data.get("manual_mode") or old.get("manual_mode") or E.MANUAL_NEXT),
             "enabled": bool(data.get("enabled", old.get("enabled", True))),
             "linked": bool(data.get("linked", old.get("linked", True))),
@@ -1999,6 +2039,9 @@ class HomeRhythmController:
             if "schedule" in data and room["schedule"].get(day) != old_sched.get(day) and room["schedule"].get(day) != room["schedule"].get(src):
                 room["schedule_like"].pop(day)
         room["schedule"] = E.resolve_like(room["schedule"], room["schedule_like"])  # verknüpfte Tage als Kopie mitspeichern
+        for day in E.SPECIAL_TYPES:  # nur wirklich genutzte eigene Pläne aufheben
+            if room["special_like"][day] != "own":
+                room["schedule"].pop(day, None)
         room["ac_entities"] = list(dict.fromkeys(e for e in (data.get("ac_entities", room_acs(old)) or []) if e))
         room["ac"] = self._normalize_ac(data.get("ac", old.get("ac")))
         if set(room["ac_entities"]) & set(room["climate_entities"]):
@@ -2728,6 +2771,11 @@ class HomeRhythmController:
                 "away": modes.away,
                 "home_vacation": modes.home_vacation,
                 "holiday_today": modes.holiday_today,
+                "holiday_name": self.holiday_label(dt_util.now().date()) if modes.holiday_today else None,
+                "holiday_as": modes.holiday_as,
+                "vacation_as": modes.vacation_as,
+                "xmas_eve": bool(self.options[CONF_XMAS_EVE]),
+                "new_years_eve": bool(self.options[CONF_NEW_YEARS_EVE]),
                 "away_temp": modes.away_temp,
                 "cooling_season": modes.cooling_season,
                 "nobody_home": modes.nobody_home,
@@ -3087,8 +3135,12 @@ class HomeRhythmController:
         st = self.hass.states.get(entity_id) if entity_id else None
         return list(st.attributes.get("options") or []) if st else []
 
-    def preview(self, room: dict[str, Any], room_id: str | None) -> list[dict[str, Any]]:
+    def preview(self, room: dict[str, Any], room_id: str | None) -> dict[str, list[dict[str, Any]]]:
+        """days = laufende Woche Mo–So (UI v1), next = die nächsten 7 Tage ab heute (0.15.0). Schaltet nichts."""
         candidate = dict(room)
+        stored = self.rooms.get(room_id or "") or {}
+        candidate["special_like"] = E.normalize_special(candidate.get("special_like", stored.get("special_like")))
+        candidate["schedule"] = {**{k: v for k, v in (stored.get("schedule") or {}).items() if k in E.SPECIAL_TYPES}, **(candidate.get("schedule") or {})}
         candidate["schedule"] = E.normalize_schedule(candidate.get("schedule"))
         modes = self.modes()
         cooling = bool(modes.cooling_season and candidate.get("ac_entities") and E.cooling_config(candidate)["enabled"])
@@ -3096,4 +3148,9 @@ class HomeRhythmController:
         if candidate.get("rules") is not None:
             candidate["rules"] = E.normalize_rules(candidate.get("rules"))
         override = self.overrides.get(room_id) if room_id else None
-        return E.week_preview(candidate, modes, dt_util.now(), manual, cooling=cooling, override=override)
+        now = dt_util.now()
+        nxt = E.next_days(candidate, modes, now, manual, cooling=cooling, override=override)
+        for d in nxt:
+            day = date.fromisoformat(d["date"])
+            d["holiday"] = self.holiday_label(day) if day.weekday() >= 5 or d["date"] in modes.holidays or (d["today"] and modes.holiday_today) else None
+        return {"days": E.week_preview(candidate, modes, now, manual, cooling=cooling, override=override), "next": nxt}

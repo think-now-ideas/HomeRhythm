@@ -111,10 +111,10 @@ class HomeRhythmStatusSensor(_Base):
             return m.vacation_label or "Urlaub unterwegs"
         if m.event == "Party":
             return "Party"
+        if m.holiday_today:  # 0.15.0: vor „Urlaub zu Hause“, wie im Heizplan
+            return "Feiertag"
         if m.home_vacation:
             return "Urlaub zu Hause"
-        if m.holiday_today:
-            return "Feiertag"
         return "Wochenplan"
 
     @property

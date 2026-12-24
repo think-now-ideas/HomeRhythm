@@ -1,11 +1,18 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.14.2";
+  const VERSION = "0.15.0";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
   const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
-  const DAY_TYPES = [["wd", "Mo–Fr"], ["sa", "Samstag"], ["so", "So / Feiertag"]];
+  const DAY_TYPES = [["wd", "Mo–Fr"], ["sa", "Samstag"], ["so", "Sonntag"]];
+  // 0.15.0: Titel für Feiertag / Urlaub zu Hause nach der hausweiten Einstellung (am Wochenende im Urlaub: Sa/So unverändert)
+  const PLAN_TXT = { wd: "Werktagsplan", sa: "Samstagsplan", so: "Sonntagsplan" };
+  const dayTitle = (m, kind, now) => {
+    if (kind === "hol") return `Feiertag – ${PLAN_TXT[m.holiday_as] || PLAN_TXT.so}`;
+    const wd = new Date(now || Date.now()).getDay();
+    return wd === 0 || wd === 6 ? "Urlaub zu Hause" : `Urlaub zu Hause – ${PLAN_TXT[m.vacation_as] || PLAN_TXT.so}`;
+  };
   const COLORS = {
     komfort: "#e8833a", absenkung: "#6fa3c9", nacht: "#4b5d8f", bad: "#d4505e",
     extra1: "#2bb3a3", extra2: "#c4a21a", extra3: "#d26fa8", extra4: "#8d6e63",
@@ -948,6 +955,7 @@
       this._filter = "all";
       this._open = new Set();
       this._previews = {};
+      this._nexts = {};  // 0.15.0: die nächsten 7 Tage je Raum
       this._search = "";
       this._data = null;
       this._error = null;
@@ -1094,6 +1102,7 @@
         if (this._rdlg) this._renderRadio();
         if (this._sim) this._loadSim();
         for (const id of this._open) this._loadPreview(id);
+        if (this._v3s) for (const k of this._v3s.open) if (k.startsWith("r:")) this._loadPreview(k.slice(2));  // 0.15.0: aufgeklappte Räume in UI v3
         if (this._config.layout === "tablet" && Date.now() - (this._rcPrevAt || 0) > 600000) {  // 0.14.1: auch für Räume der Sammelkarte
           const ids = this._flowMode ? this._fcRoomIds : this._rid ? [this._rid] : [];
           if (ids.length) { this._rcPrevAt = Date.now(); Promise.all(ids.map((x) => this._loadPreview(x))).then(() => this._render()); }
@@ -1118,10 +1127,13 @@
       const room = this._room(roomId);
       if (!room || !(room.climates || []).length) return;
       try {
-        const r = await this._ws({ type: "home_rhythm/preview", room: { schedule: room.schedule, levels: room.levels, default_level: room.default_level, manual_mode: room.manual_mode, ac_entities: room.ac_entities || [], ac: room.ac, rules: room.rules || [], party_room: !!room.party_room }, room_id: roomId });
+        const r = await this._ws({ type: "home_rhythm/preview", room: { schedule: room.schedule, levels: room.levels, default_level: room.default_level, manual_mode: room.manual_mode, ac_entities: room.ac_entities || [], ac: room.ac, rules: room.rules || [], party_room: !!room.party_room, special_like: room.special_like }, room_id: roomId });
         this._previews[roomId] = r.days;
+        this._nexts[roomId] = r.next || null;
         const el = this.shadowRoot.getElementById(`wk-${roomId}`);
         if (el) el.innerHTML = this._weekHtml(r.days);
+        const hz = this.shadowRoot.getElementById(`hz-${roomId}`);  // UI v3
+        if (hz && this._hzBody) hz.innerHTML = this._hzBody(room);
       } catch (e) { /* Vorschau ist optional */ }
     }
 
@@ -1245,7 +1257,7 @@
     _loadV2() {
       if (!V2_LOAD) {
         V2_LOAD = import(new URL(`home-rhythm-v2.js?v=${VERSION}`, SCRIPT_URL).href)
-          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION, RT_KINDS, RT_KIND_HINT, MANUAL_MODES, SCOL, ACT_ICON, CATCOL, CATNAME }); window.dispatchEvent(new Event("home-rhythm-v2")); })
+          .then((m) => { m.install(HomeRhythmCard, { COLORS, WORDMARK, LOGO, VERSION, RT_KINDS, RT_KIND_HINT, MANUAL_MODES, SCOL, ACT_ICON, CATCOL, CATNAME, dayTitle }); window.dispatchEvent(new Event("home-rhythm-v2")); })
           .catch((e) => { console.error("HomeRhythm: UI v2 nicht geladen", e); V2_LOAD = Promise.reject(e); window.dispatchEvent(new Event("home-rhythm-v2-failed")); });
       }
       if (!this._v2Listen) {
@@ -1326,8 +1338,8 @@
       else if (m.cooling_season) [icon, title] = m.away ? ["🧳", "Urlaub – Klima aus"] : m.nobody_home ? ["🚪", "Niemand zu Hause – Klima aus"] : ["❄️", "Kühlen nach Plan"];
       else if (m.away) [icon, title] = ["🧳", m.vacation || "Urlaub unterwegs"];
       else if (m.event === "Party") [icon, title] = ["🎉", "Party"];
-      else if (m.home_vacation) [icon, title] = ["🏡", "Urlaub zu Hause – Sonntagsplan"];
-      else if (m.holiday_today) [icon, title] = ["🎈", "Feiertag – Sonntagsplan"];
+      else if (m.holiday_today) [icon, title] = ["🎈", dayTitle(m, "hol")];
+      else if (m.home_vacation) [icon, title] = ["🏡", dayTitle(m, "vac", d.now)];
       const now = new Date(d.now);
       const sub = `${now.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" })} · ${now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr${m.nobody_home ? " · niemand zu Hause" : ""}`;
       const e = d.energy || {};
@@ -2117,9 +2129,9 @@
         const cells = d.slots.map((l) => `<i style="background:${COLORS[l] || "#888"}" title="${esc(this._data.level_names[l] || l)}"></i>`).join("");
         const normal = i < 5 ? "wd" : i === 5 ? "sa" : "so";
         const special = d.day_type !== normal;  // Feiertag / Urlaub zu Hause / „wie Sonntag“ → anderer Plan
-        const planName = { wd: "Werktagsplan", sa: "Samstagsplan", so: "Sonntagsplan" }[d.day_type];
+        const planName = PLAN_TXT[d.day_type] || "eigener Plan";
         const hol = special ? ` title="${planName}"` : "";
-        return `<div class="d ${d.today ? "today" : ""}"${hol}>${DAYS[i]}${special ? "*" : ""}${typeName[d.day_type]}</div>
+        return `<div class="d ${d.today ? "today" : ""}"${hol}>${DAYS[i]}${special ? "*" : ""}${typeName[d.day_type] || ""}</div>
           <div class="bar">${cells}${d.today ? `<span class="now" style="left:${nowPct}%"></span>` : ""}</div>`;
       }).join("") + `<div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
     }
@@ -4285,6 +4297,8 @@
         };
       }
       for (const [k] of DAY_TYPES) room.schedule[k] = room.schedule[k] || [];
+      // 0.15.0: Feiertag / Urlaub zu Hause – Räume aus älteren Versionen folgen dem Haus-Standard
+      room.special_like = { hol: "house", vw: "house", ve: "keep", ...(room.special_like || {}) };
       room.ac_entities = room.ac_entities || [];
       room.ac = clone(room.ac || d.energy.default_ac);
       room.window = clone(room.window || { contacts: [], off_delay: 60, on_delay: 30, action: "off", frost: 7, long_warn: true });  // 0.13.0
@@ -4520,7 +4534,7 @@
               <div class="week">${preview ? this._weekHtml(preview) : `<span></span><span class="hint">…</span>`}</div>
               <div class="legend">${d.plan_levels.concat(["urlaub", "hand", "aus"], room.ac_entities && room.ac_entities.length ? ["kuehlen", "vorkuehlen"] : []).map((l) => `<span><i style="background:${COLORS[l]}"></i>${esc(d.level_names[l])}</span>`).join("")}</div>
             </div>
-            <div class="hint">Vorrang: Jahreszeit (außer Winter → aus) · Raumregel zum Urlaub · Urlaub unterwegs (${fmtTemp(d.modes.away_temp)}) · Hand-Änderung · Heute anders / Party · übrige Raumregeln · Feiertag / Urlaub zu Hause → Sonntagsplan · Wochenplan</div>
+            <div class="hint">Vorrang: Jahreszeit (außer Winter → aus) · Raumregel zum Urlaub · Urlaub unterwegs (${fmtTemp(d.modes.away_temp)}) · Hand-Änderung · Heute anders / Party · übrige Raumregeln · Feiertag · Urlaub zu Hause · Wochenplan<br>Eigene Zeiten für Feiertag und Urlaub: in UI v3 unter Bearbeiten → Plan.</div>
             ${error ? `<div class="err">${esc(error)}</div>` : ""}
           </div></div>
         </div>
@@ -4591,7 +4605,7 @@
         if (!this._editor) return;
         const room = this._editor.room;
         try {
-          const r = await this._ws({ type: "home_rhythm/preview", room: { schedule: room.schedule, levels: room.levels, default_level: room.default_level, manual_mode: room.manual_mode, ac_entities: room.ac_entities || [], ac: room.ac, rules: room.rules || [], party_room: !!room.party_room }, room_id: room.id });
+          const r = await this._ws({ type: "home_rhythm/preview", room: { schedule: room.schedule, levels: room.levels, default_level: room.default_level, manual_mode: room.manual_mode, ac_entities: room.ac_entities || [], ac: room.ac, rules: room.rules || [], party_room: !!room.party_room, special_like: room.special_like }, room_id: room.id });
           if (!this._editor) return;
           this._editor.preview = r.days;
           this._editor.error = null;

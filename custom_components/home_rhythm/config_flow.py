@@ -13,6 +13,8 @@ from homeassistant.helpers import selector
 from .const import (
     CONF_HOLIDAY_AS,
     CONF_VACATION_AS,
+    CONF_NEW_YEARS_EVE,
+    CONF_XMAS_EVE,
     CONF_AWAY_TEMP,
     CONF_AWAY_VALUE,
     CONF_BOILER_EFF,
@@ -77,6 +79,8 @@ def _modes_schema(values: dict[str, Any]) -> vol.Schema:
             ),
             vol.Required(CONF_HOLIDAY_AS, default=v[CONF_HOLIDAY_AS]): _day_as(),
             vol.Required(CONF_VACATION_AS, default=v[CONF_VACATION_AS]): _day_as(),
+            vol.Required(CONF_XMAS_EVE, default=bool(v[CONF_XMAS_EVE])): selector.BooleanSelector(),
+            vol.Required(CONF_NEW_YEARS_EVE, default=bool(v[CONF_NEW_YEARS_EVE])): selector.BooleanSelector(),
         }
     )
 

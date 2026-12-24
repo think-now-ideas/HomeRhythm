@@ -2,7 +2,7 @@
  * Gliederung nach Raum und Zeit: Haus · Räume · Abläufe · Einrichtung. Bestätigter Entwurf: „UI v2, Entwurf 5“ (28.11.2026).
  * Alle Methoden laufen mit `this` = HomeRhythmCard (gleiche Daten, gleiche Websocket-Befehle wie UI v1).
  * Grundsatz: Raumsymbol zeigt nur den Heizzustand (🔥 heizt · 💤 Leerlauf · ⏻ aus · ❄️ kühlt), nie die Stufe. */
-export const V2_VERSION = "0.14.2";
+export const V2_VERSION = "0.15.0";
 
 const CSS = `
   .v2{--v2line:var(--divider-color,#e3e5e8);--v2soft:var(--secondary-background-color,#f3f4f6);--v2sub:var(--secondary-text-color,#6b6f76);
@@ -138,6 +138,23 @@ const CSS = `
   .v2 .vinp{font:inherit;font-size:14px;border:1px solid var(--v2line);border-radius:8px;padding:6px 8px;background:var(--card-background-color,#fff);color:var(--primary-text-color);min-height:36px}
   .v2 .vlike{font:inherit;font-size:12px;border:0;background:none;color:var(--primary-color);padding:0;max-width:100%;cursor:pointer}
   .v2 .vhint{color:var(--v2sub);font-size:13px}
+  /* 0.15.0: Heizplan mit Feiertag/Urlaub (hz…), einklappbar */
+  .hzgrid{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:10px}
+  .v3 .v3edit .pdt{grid-template-columns:190px minmax(0,1fr)} .v3 .v3edit .vlike{width:100%;min-height:32px;font-size:13px}
+  .v3.narrow .v3edit .pdt{grid-template-columns:minmax(0,1fr);gap:4px;margin-bottom:6px} .v3.narrow .v3edit .pdt>span:empty{display:none}
+  .v3 .v3exp .hist{margin-top:8px}
+  .v3.narrow .hzgrid{grid-template-columns:100px minmax(0,1fr);gap:6px 8px}
+  .hzl{font-size:13px;line-height:1.25;color:var(--secondary-text-color)} .hzl small{display:block;font-size:12px;font-weight:400} .hzl.td{color:var(--primary-color);font-weight:700}
+  .hzl small.h{color:var(--error-color,#b3261e)} .hzl small.v{color:var(--success-color,#2e7d32)}
+  .hzbar{position:relative;height:18px;border-radius:5px;overflow:hidden;background:var(--divider-color)} .hzbar i{position:absolute;top:0;bottom:0}
+  .hzbar .hznow{width:3px;margin-left:-1px;background:#e53935;box-shadow:0 0 0 1px #fff}
+  .hzsep{grid-column:1/-1;border-top:1px solid var(--divider-color);padding-top:6px;margin-top:4px;font-size:13px;font-weight:600}
+  .hzax{display:flex;justify-content:space-between;font-size:11px;color:var(--secondary-text-color)}
+  .hzinfo{border:1px solid var(--divider-color);border-radius:10px;background:var(--card-background-color,#fff);padding:8px 12px;margin-top:10px;font-size:13px} .hzinfo .linkbtn{min-height:36px}
+  .hzf{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;width:100%;min-height:44px;border:0;border-top:1px solid var(--divider-color);background:none;color:var(--primary-text-color);font:inherit;font-size:14px;text-align:left;padding:6px 0;margin-top:10px;cursor:pointer}
+  .hzf small{color:var(--secondary-text-color);font-size:13px} .hzf .hzc{width:14px;color:var(--primary-color)}
+  .hzseg{display:flex;gap:6px;flex-wrap:wrap} .hzerr{color:var(--error-color);font-size:13px;margin-top:6px}
+  .hzrow{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--divider-color)} .hzrow>span:first-child{flex:1 1 220px;min-width:0} .hzrow b{font-weight:500} .hzrow small{display:block;color:var(--secondary-text-color);font-size:13px}
   .v2 .save{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;border:1px solid var(--v2line);border-radius:12px;padding:8px 10px;margin-top:12px;background:var(--card-background-color,#fff);box-shadow:0 -2px 8px rgba(0,0,0,.08)}
   .v2 .save .err{color:var(--v2err);font-size:13.5px}
   .v2 .v2set{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;align-items:start}
@@ -305,6 +322,10 @@ const CSS3 = `
   .v3 .v3sideb{writing-mode:vertical-rl;border:1px solid var(--v2line);background:var(--card-background-color,#fff);color:var(--primary-color);border-radius:10px;padding:12px 6px;min-height:120px;font:inherit;font-size:14px;cursor:pointer}
   @media (max-width:900px){.v3 .ovgrid.col{grid-template-columns:1fr} .v3 .v3sidec{padding-top:0} .v3 .v3sideb{writing-mode:horizontal-tb;min-height:40px;width:100%}}
 `;
+/** 0.15.0: Zeilen im Heizplan (Reihenfolge wie engine.DAY_TYPES + SPECIAL_TYPES) */
+const HZ_ROWS = [["wd", "Mo–Fr"], ["sa", "Samstag"], ["so", "Sonntag"], ["hol", "Feiertag"], ["vw", "Urlaub Mo–Fr"], ["ve", "Urlaub Sa/So"]];
+const HZ_SPEC = ["hol", "vw", "ve"];
+const HZ_WIE = { wd: "wie Mo–Fr", sa: "wie Samstag", so: "wie Sonntag", vw: "wie Urlaub Mo–Fr" };
 /** 0.14.0: Ablauf-Karte fürs Dashboard – eigene Klassen (fc…), richtet sich nach der Breite der Karte. */
 const FCSS = `
   .fc{container-type:inline-size} .fc .fcttl{font-weight:600;font-size:16px;padding:0 0 6px}
@@ -471,15 +492,16 @@ const M = {
     // Vorschau mit „angenommen“: Titel nach den angenommenen Modi (Rest wie jetzt)
     if (a.vacation && /unterwegs/i.test(a.vacation)) return ["🧳", `${a.vacation} (angenommen)`];
     if (a.event === "Party") return ["🎉", "Party (angenommen)"];
-    if (a.vacation && /zu Hause/i.test(a.vacation)) return ["🏡", "Urlaub zu Hause – Sonntagsplan (angenommen)"];
-    if (a.holiday === "1") return ["🎈", "Feiertag – Sonntagsplan (angenommen)"];
+    const dayTitle = this._v2Shared.dayTitle;  // 0.15.0: nach der hausweiten Einstellung; Feiertag vor Urlaub zu Hause
+    if (a.holiday === "1") return ["🎈", `${dayTitle(m, "hol")} (angenommen)`];
+    if (a.vacation && /zu Hause/i.test(a.vacation)) return ["🏡", `${dayTitle(m, "vac", this._data.now)} (angenommen)`];
     if (a.season && !/winter/i.test(a.season)) return ["☀️", `${a.season} (angenommen)`];
     if (!m.heating_season && !m.cooling_season) return ["☀️", `Heizung aus (${m.season})`];
     if (m.cooling_season) return m.away ? ["🧳", "Urlaub – Klima aus"] : ["❄️", "Kühlen nach Plan"];
     if (m.away) return ["🧳", m.vacation || "Urlaub unterwegs"];
     if (m.event === "Party") return ["🎉", "Party"];
-    if (m.home_vacation) return ["🏡", "Urlaub zu Hause – Sonntagsplan"];
-    if (m.holiday_today) return ["🎈", "Feiertag – Sonntagsplan"];
+    if (m.holiday_today) return ["🎈", dayTitle(m, "hol")];
+    if (m.home_vacation) return ["🏡", dayTitle(m, "vac", this._data.now)];
     return ['<ha-icon icon="mdi:calendar-week" style="--mdc-icon-size:28px;color:var(--primary-color)"></ha-icon>', `Normaler Wochenplan · ${m.season}`];  // 📅 zeigt auf Apple/Android „17. Juli“
   },
 
@@ -1193,8 +1215,8 @@ const M = {
       const seg = (dr.schedule[st.sel.dt] || [])[st.sel.i];
       if (seg) for (let off = -2; off <= 2; off++) {
         const day = new Date(now); day.setHours(0, 0, 0, 0); day.setDate(day.getDate() + off);
-        const dsd = this._v2Day(isoDate(day));  // Tagesart wie der Plan: Feiertag/kein Werktag → So/Feiertag
-        const dtype = dsd && (dsd.holiday || (dsd.workday === false && day.getDay() >= 1 && day.getDay() <= 5)) ? "so" : this._v2DayType(day);
+        const dsd = this._v2Day(isoDate(day));  // 0.15.0: Zeile des Tages vom Server (Feiertag, Urlaub …), „wie …“ aufgelöst
+        const dtype = this._hzSrc(dr, (dsd && dsd.heat_kind) || this._v2DayType(day), day.getDay());
         if (dtype !== st.sel.dt) continue;
         const [ah, am] = seg[0].split(":").map(Number), [bh, bm] = seg[1].split(":").map(Number);
         const a = Math.max(lo, day.getTime() + (ah * 60 + am) * 60e3), b = Math.min(hi, day.getTime() + (bh * 60 + bm) * 60e3);
@@ -1257,18 +1279,25 @@ const M = {
     const lvls = (d.plan_levels || ["komfort", "absenkung", "nacht", "bad"]).filter((k) => dr.levels[k] != null);
     const levels = `<div class="levels">${lvls.map((k) => `<span class="lv"><i style="background:${COLORS[k]}"></i>${esc(names[k] || k)}<b>${num(dr.levels[k])} °</b><button data-a="v2lvl" data-v="${k}:-0.5" aria-label="${esc(names[k] || k)} kälter">−</button><button data-a="v2lvl" data-v="${k}:0.5" aria-label="${esc(names[k] || k)} wärmer">+</button></span>`).join("")}</div>`;
     const toMin = (s) => { const [a, b] = s.split(":").map(Number); return a * 60 + b; };
-    const rows = [["wd", "Mo–Fr"], ["sa", "Samstag"], ["so", "So / Feiertag"]].map(([k, n]) => {
-      const blocks = dr.schedule[k] || [];
-      const like = (dr.schedule_like || {})[k];  // 0.10.0: verknüpft („wie Mo–Fr“/„wie Samstag“)
+    const rows = HZ_ROWS.map(([k, n]) => {
+      const spec = HZ_SPEC.includes(k), sl = spec ? this._hzLike(dr, k) : "";
+      const blocks = (spec ? dr.schedule[this._hzSrc(dr, k, 6)] : dr.schedule[k]) || [];
+      const like = spec ? (sl === "own" ? "" : sl) : (dr.schedule_like || {})[k];  // 0.10.0: verknüpft („wie Mo–Fr“/„wie Samstag“)
       let cur = 0, bar = "";
       blocks.forEach((b, i) => {
         const a = toMin(b[0]), e = toMin(b[1]);
         if (a > cur && !like) bar += `<button class="gap" data-a="v2gap" data-v="${k}:${cur}:${a}" style="left:${cur / 14.4}%;width:${(a - cur) / 14.4}%" title="Lücke – antippen für einen neuen Abschnitt">${a - cur >= 150 ? "+" : ""}</button>`;
         const on = st.sel && st.sel.room === r.id && st.sel.dt === k && st.sel.i === i;
-        bar += like ? `<button data-a="v2linked" data-v="${k}" style="left:${a / 14.4}%;width:${(e - a) / 14.4}%;background:${COLORS[b[2]] || "#888"};opacity:.6" title="${b[0]}–${b[1]} ${esc(names[b[2]] || b[2])} – verknüpft (${like === "wd" ? "wie Mo–Fr" : "wie Samstag"})">${e - a >= 150 ? b[0] : ""}</button>` : `<button data-a="v2sel" data-v="${k}:${i}" class="${on ? "sel" : ""}" style="left:${a / 14.4}%;width:${(e - a) / 14.4}%;background:${COLORS[b[2]] || "#888"}" title="${b[0]}–${b[1]} ${esc(names[b[2]] || b[2])}">${e - a >= 150 ? b[0] : ""}</button>`;
+        bar += like ? `<button data-a="v2linked" data-v="${k}" style="left:${a / 14.4}%;width:${(e - a) / 14.4}%;background:${COLORS[b[2]] || "#888"};opacity:.6" title="${b[0]}–${b[1]} ${esc(names[b[2]] || b[2])} – verknüpft (${spec ? this._hzHow(dr, k) : like === "wd" ? "wie Mo–Fr" : "wie Samstag"})">${e - a >= 150 ? b[0] : ""}</button>` : `<button data-a="v2sel" data-v="${k}:${i}" class="${on ? "sel" : ""}" style="left:${a / 14.4}%;width:${(e - a) / 14.4}%;background:${COLORS[b[2]] || "#888"}" title="${b[0]}–${b[1]} ${esc(names[b[2]] || b[2])}">${e - a >= 150 ? b[0] : ""}</button>`;
         cur = e;
       });
       if (cur < 1440 && !like) bar += `<button class="gap" data-a="v2gap" data-v="${k}:${cur}:1440" style="left:${cur / 14.4}%;width:${(1440 - cur) / 14.4}%" title="Lücke – antippen für einen neuen Abschnitt">${1440 - cur >= 150 ? "+" : ""}</button>`;
+      if (spec) {  // 0.15.0: Feiertag / Urlaub zu Hause
+        const opts = k === "ve" ? [["keep", "unverändert (Sa, So)"], ["own", "eigener Plan"], ["sa", "wie Samstag"], ["so", "wie Sonntag"], ["vw", "wie Urlaub Mo–Fr"]]
+          : [["house", `Haus-Standard (${HZ_WIE[this._hzHouse(k)]})`], ["own", "eigener Plan"], ["wd", "wie Mo–Fr"], ["sa", "wie Samstag"], ["so", "wie Sonntag"]];
+        const sel = `<small><select class="vlike" data-a="v2like" data-v="${k}" aria-label="${n}: Plan">${opts.map(([o, l]) => `<option value="${o}" ${o === sl ? "selected" : ""}>${l}</option>`).join("")}</select></small>`;
+        return `${k === "hol" ? `<div class="hzsep">An besonderen Tagen</div>` : ""}<div class="pdt"><span class="lab">${n}${sel}</span>${sl === "keep" ? `<span class="vhint">Samstag wie Samstag, Sonntag wie Sonntag</span>` : `<div class="wb" style="background:${COLORS[dr.default_level]}33">${bar}</div>`}</div>`;
+      }
       const copy = k !== "wd" ? `<small><select class="vlike" data-a="v2like" data-v="${k}" aria-label="${n}: Plan">
         <option value="" ${!like ? "selected" : ""}>eigener Plan</option><option value="wd" ${like === "wd" ? "selected" : ""}>wie Mo–Fr</option>${k === "so" ? `<option value="sa" ${like === "sa" ? "selected" : ""}>wie Samstag</option>` : ""}</select></small>` : "";
       return `<div class="pdt"><span class="lab">${n}${copy}</span><div class="wb" style="background:${COLORS[dr.default_level]}33">${bar}</div></div>`;
@@ -1276,15 +1305,108 @@ const M = {
     let edit;
     const seg = st.sel && st.sel.room === r.id ? (dr.schedule[st.sel.dt] || [])[st.sel.i] : null;
     if (seg) {
-      edit = `<div class="pedit"><b>${({ wd: "Mo–Fr", sa: "Samstag", so: "So / Feiertag" })[st.sel.dt]}</b>
+      edit = `<div class="pedit"><b>${Object.fromEntries(HZ_ROWS)[st.sel.dt]}</b>
         <input class="vinp" type="time" step="900" value="${seg[0]}" data-a="v2segf" data-k="0" aria-label="von"> – <input class="vinp" type="time" step="900" value="${seg[1] === "24:00" ? "23:59" : seg[1]}" data-a="v2segf" data-k="1" aria-label="bis">
         <select class="vinp" data-a="v2segf" data-k="2" aria-label="Stufe">${lvls.map((k) => `<option value="${k}" ${k === seg[2] ? "selected" : ""}>${esc(names[k] || k)}</option>`).join("")}</select>
         <span class="sp"></span><button class="vbtn" data-a="v2segdel">Abschnitt löschen</button><button class="vbtn pri" data-a="v2sel" data-v="">Fertig</button></div>`;
     } else {
       edit = `<div class="frow" style="margin-top:10px"><label class="vhint" for="v2deflvl">Außerhalb der Zeiten</label><select id="v2deflvl" class="vinp" data-a="v2deflvl">${lvls.map((k) => `<option value="${k}" ${k === dr.default_level ? "selected" : ""}>${esc(names[k] || k)}</option>`).join("")}</select></div>
-        <p class="vhint" style="margin:6px 0 0">${st.planNote ? `<b>${esc(st.planNote)}</b> · ` : ""}Abschnitt antippen zum Ändern · Lücke antippen für einen neuen Abschnitt · verknüpfte Tage ziehen mit. Feiertag und Urlaub zu Hause: Einrichtung.</p>`;
+        <p class="vhint" style="margin:6px 0 0">${st.planNote ? `<b>${esc(st.planNote)}</b> · ` : ""}Abschnitt antippen zum Ändern · Lücke antippen für einen neuen Abschnitt · verknüpfte (blasse) Tage ziehen mit, „eigener Plan“ macht sie frei. Haus-Standard: Einrichtung → Hausmodi.</p>`;
     }
     return `${levels}<div style="display:grid;gap:6px">${rows}<div class="pdt"><span></span><div class="wax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div></div>${edit}`;
+  },
+
+  // ---------------------------------------------------------------- 0.15.0: Heizplan mit Feiertag und Urlaub zu Hause
+  _hzHouse(k) { const m = this._data.modes || {}, as = k === "hol" ? m.holiday_as : m.vacation_as; return ["wd", "sa", "so"].includes(as) ? as : "so"; },
+  _hzLike(room, k) { return (room.special_like || {})[k] || (k === "ve" ? "keep" : "house"); },
+  /** Zeile → Schlüssel in schedule, dessen Zeiten gelten (wie engine.plan_source). wd = Wochentag 0–6 (So = 0), nur für „unverändert“. */
+  _hzSrc(room, k, wd) {
+    if (!HZ_SPEC.includes(k)) return k;
+    const l = this._hzLike(room, k);
+    return l === "own" ? k : l === "keep" ? (wd === 6 ? "sa" : "so") : l === "vw" ? this._hzSrc(room, "vw", wd) : l === "house" ? this._hzHouse(k) : l;
+  },
+  _hzHow(room, k) { const l = this._hzLike(room, k); return l === "own" ? "eigener Plan" : l === "keep" ? "unverändert" : HZ_WIE[l === "house" ? this._hzHouse(k) : l]; },
+  /** Zeiten einer Zeile als lückenlose Abschnitte [von, bis, Stufe] in Minuten. */
+  _hzSegs(room, key) {
+    const min = (s) => { const [a, b] = s.split(":").map(Number); return a * 60 + b; }, out = [];
+    let cur = 0;
+    for (const b of (room.schedule || {})[key] || []) { const a = min(b[0]), e = min(b[1]); if (a > cur) out.push([cur, a, room.default_level]); out.push([a, e, b[2]]); cur = e; }
+    if (cur < 1440) out.push([cur, 1440, room.default_level]);
+    return out;
+  },
+  _hzBar(segs, now) {
+    const COLORS = this.constructor.__hrColors || {}, names = this._data.level_names || {}, t = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    const n = new Date(this._data.now), pos = (n.getHours() * 60 + n.getMinutes()) / 14.4;
+    const txt = segs.map(([a, b, l]) => `${t(a)}–${t(b)} ${names[l] || l}`).join(", ");
+    return `<div class="hzbar" role="img" aria-label="${esc(txt)}" title="${esc(txt)}">${segs.map(([a, b, l]) => `<i style="left:${(a / 14.4).toFixed(2)}%;width:${((b - a) / 14.4).toFixed(2)}%;background:${COLORS[l] || "#888"}"></i>`).join("")}${now ? `<i class="hznow" style="left:${pos.toFixed(2)}%"></i>` : ""}</div>`;
+  },
+  _hzSlots(slots) { const q = 1440 / slots.length, out = []; slots.forEach((l, i) => { const p = out[out.length - 1]; if (p && p[2] === l) p[1] = (i + 1) * q; else out.push([i * q, (i + 1) * q, l]); }); return out; },
+  /** Kurztext zu einem Tag aus der Vorschau: Feiertag, Urlaub oder Grund, warum der Wochenplan nicht gilt. */
+  _hzDayTxt(room, d) {
+    if (d.why) return [d.why, d.kind === "today" ? "" : "v"];
+    if (d.kind === "hol") return [`${d.holiday || "Feiertag"} · ${this._hzHow(room, "hol")}`, "h"];
+    if (d.kind === "vw") return [`Urlaub zu Hause · ${this._hzHow(room, "vw")}`, "v"];
+    if (d.kind === "ve") return [`Urlaub zu Hause · ${this._hzHow(room, "ve")}`, "v"];
+    return d.holiday ? [`${d.holiday}, bleibt ${d.kind === "sa" ? "Samstag" : "Sonntag"}`, ""] : ["", ""];
+  },
+  /** Inhalt unter „Heizplan“: Wochenplan (Standard) oder die nächsten 7 Tage. */
+  _hzBody(room) {
+    const view = this._pref("v3HzView", "plan"), next = (this._nexts || {})[room.id], WD = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+    const day = (iso) => { const D = new Date(iso + "T12:00:00"); return `${WD[D.getDay()]} ${D.getDate()}.${D.getMonth() + 1}.`; };
+    const axis = `<span></span><div class="hzax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>`;
+    const lab = (t, sub, on, cls = "") => `<span class="hzl ${on ? "td" : ""}">${esc(t)}${sub ? `<small class="${cls}">${esc(sub)}</small>` : ""}</span>`;
+    if (view === "next") {
+      if (!next) return `<div class="hint">Vorschau wird geladen …</div>`;
+      return `<div class="hzgrid">${next.map((d) => { const [t, c] = this._hzDayTxt(room, d); return lab(day(d.date), t, d.today, c) + this._hzBar(this._hzSlots(d.slots), d.today); }).join("")}${axis}</div>`;
+    }
+    const today = next && next.find((d) => d.today), kind = today ? today.kind : "", w0 = new Date(this._data.now).getDay();
+    let h = [1, 2, 3, 4, 5, 6, 0].map((w) => { const k = w === 6 ? "sa" : w ? "wd" : "so", on = kind === k && w === w0; return lab(WD[w], "", on) + this._hzBar(this._hzSegs(room, k), on); }).join("");
+    h += `<div class="hzsep">An besonderen Tagen</div>`;
+    for (const k of HZ_SPEC) {
+      const on = kind === k;
+      h += lab(Object.fromEntries(HZ_ROWS)[k], this._hzHow(room, k), on) + (this._hzLike(room, k) === "keep" && !on ? `<span class="hint">Samstag und Sonntag wie oben</span>` : this._hzBar(this._hzSegs(room, this._hzSrc(room, k, w0)), on));
+    }
+    // Was in den nächsten 7 Tagen nicht nach Mo–So läuft; gleiche Tage hintereinander zusammengefasst
+    const odd = [];
+    for (const d of next || []) {
+      const t = d.why || (d.kind === "hol" ? this._hzDayTxt(room, d)[0] : ["vw", "ve"].includes(d.kind) ? "Urlaub zu Hause, siehe „Urlaub“ oben" : "");
+      const p = odd[odd.length - 1];
+      if (p && p.t === t && t) p.b = d.date; else odd.push({ a: d.date, b: d.date, t });
+    }
+    const lines = odd.filter((o) => o.t).map((o) => `${o.a === o.b ? day(o.a) : `${day(o.a)} – ${day(o.b)}`}: ${o.t}`);
+    return `<div class="hzgrid">${h}${axis}</div>${lines.length ? `<div class="hzinfo"><b>In den nächsten 7 Tagen anders</b>${lines.map((x) => `<div>${esc(x)}</div>`).join("")}<button class="linkbtn" data-a="hzview" data-v="next">Nächste 7 Tage zeigen</button></div>` : ""}`;
+  },
+  /** Einklappbarer Abschnitt; zugeklappt bleibt eine Kurzzeile. Gemerkt je Gerät (Standard offen). */
+  _hzFold(key, title, sum, body) {
+    const open = this._pref(key, true);
+    return `<button class="hzf" data-a="hzfold" data-v="${key}" aria-expanded="${open}"><span class="hzc">${open ? "▾" : "▸"}</span><b>${title}</b>${open ? "" : `<small>${esc(sum)}</small>`}</button>${open ? body : ""}`;
+  },
+  _hzSum(room) {
+    const today = ((this._nexts || {})[room.id] || []).find((d) => d.today);
+    if (!today) return "";
+    const names = this._data.level_names || {}, t = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    const s = this._hzSlots(today.slots), rest = s.filter((x) => x[2] !== room.default_level);
+    const txt = s.length === 1 ? `${names[s[0][2]] || s[0][2]} ganztägig` : rest.map(([a, b, l]) => `${names[l] || l} ${t(a)}–${t(b)}`).join(", ");
+    return `heute ${today.kind === "hol" ? `${today.holiday || "Feiertag"}: ` : ""}${txt}`;
+  },
+  /** Einrichtung → Hausmodi: hausweiter Standard. Wirkt sofort (kein Speichern-Knopf). */
+  _hzSetupHtml() {
+    const m = this._data.modes || {}, st = this._v2State(), sel = (k, cur, l) => `<select class="vinp" data-a="hzset" data-k="${k}" aria-label="${l}">${["wd", "sa", "so"].map((x) => `<option value="${x}" ${x === cur ? "selected" : ""}>${HZ_WIE[x]}</option>`).join("")}</select>`;
+    const odd = (k) => { const l = this._data.rooms.filter((r) => this._hzLike(r, k) !== "house"); return l.length ? ` Abweichend: ${l.map((r) => `${r.name} (${this._hzHow(r, k)})`).join(", ")}.` : " Alle Räume folgen."; };
+    const tog = (k, on) => `<span class="hzseg">${[["0", "aus"], ["1", "an"]].map(([v, t]) => `<button class="seg big ${(v === "1") === !!on ? "on" : ""}" aria-pressed="${(v === "1") === !!on}" data-a="hzday" data-v="${k}:${v}">${t}</button>`).join("")}</span>`;
+    const row = (t, sub, ctl) => `<div class="hzrow"><span><b>${t}</b><small>${esc(sub)}</small></span>${ctl}</div>`;
+    return `<div class="v2box" style="grid-column:1/-1"><h3>Heizplan an Feiertagen und im Urlaub</h3>
+      ${row("Feiertag heizt", `Standard für alle Räume, nur Mo–Fr.${odd("hol")}`, sel("holiday_as", this._hzHouse("hol"), "Feiertag heizt"))}
+      ${row("Urlaub zu Hause, Mo–Fr heizt", `Am Wochenende gelten Samstag und Sonntag.${odd("vw")}`, sel("vacation_as", this._hzHouse("vw"), "Urlaub zu Hause heizt"))}
+      ${row("Heiligabend heizt wie ein Feiertag", "Nur wenn der Tag auf Mo–Fr fällt. Nur Heizung, nicht die Abläufe.", tog("christmas_eve_holiday", m.xmas_eve))}
+      ${row("Silvester heizt wie ein Feiertag", "Nur wenn der Tag auf Mo–Fr fällt. Nur Heizung, nicht die Abläufe.", tog("new_years_eve_holiday", m.new_years_eve))}
+      <div class="vhint">Wirkt sofort. Je Raum anders: Raum bearbeiten → Plan.</div>${st.hzErr ? `<div class="hzerr">${esc(st.hzErr)}</div>` : ""}</div>`;
+  },
+  async _hzSave(settings) {
+    const st = this._v2State();
+    try { await this._ws({ type: "home_rhythm/days/save", ...settings }); st.hzErr = ""; st.days = {}; await this._fetch(); }
+    catch (err) { st.hzErr = (err && err.message) || "Speichern fehlgeschlagen"; }
+    this._render();
   },
 
   /** Plan-Klicks. true = erledigt. */
@@ -1352,11 +1474,19 @@ const M = {
       const S = (st.edraft = st.edraft || { ...((this._data.energy || {}).settings || {}) });
       S[t.dataset.k] = t.dataset.num ? (t.value === "" ? "" : Number(t.value)) : t.value; st.esaveErr = ""; this._render(); return true;
     }
+    if (a === "hzset") { this._hzSave({ [t.dataset.k]: t.value }); return true; }  // 0.15.0: hausweit, wirkt sofort
     if (a === "v2start") { this._setPref("v2Start", t.value); return true; }
     if (a === "v2fhide") { this._setPref("v2FHide", t.checked); this._render(); return true; }
     if (a === "v2stabsel") { st.stab = t.value; this._render(); return true; }
     if (!r) return false;
     if (a === "v2deflvl") { this._v2Ed(r).room.default_level = t.value; this._render(); return true; }
+    if (a === "v2like" && HZ_SPEC.includes(t.dataset.v)) {  // 0.15.0: Feiertag / Urlaub zu Hause
+      const room = this._v2Ed(r).room, k = t.dataset.v;
+      if (t.value === "own") room.schedule[k] = JSON.parse(JSON.stringify(room.schedule[this._hzSrc(room, k, 6)] || []));  // bisherige Zeiten als Ausgangspunkt
+      else delete room.schedule[k];
+      room.special_like = { ...room.special_like, [k]: t.value }; st.sel = null; st.planNote = "";
+      this._render(); return true;
+    }
     if (a === "v2like") {
       const room = this._v2Ed(r).room, like = { ...(room.schedule_like || {}) };
       if (t.value) like[t.dataset.v] = t.value; else delete like[t.dataset.v];
@@ -1665,7 +1795,7 @@ const M = {
     let body;
     switch (st.stab) {
       case "rooms": body = `<div class="v2box">${this._setupAreasHtml()}</div>`; break;
-      case "modes": body = `<div class="v2set"><div class="v2box" style="grid-column:1/-1"><h3>Hausmodi</h3>${this._modesHtml()}</div><div class="v2box" style="grid-column:1/-1">${this._reqHtml()}</div></div>`; break;
+      case "modes": body = `<div class="v2set"><div class="v2box" style="grid-column:1/-1"><h3>Hausmodi</h3>${this._modesHtml()}</div>${this._hzSetupHtml()}<div class="v2box" style="grid-column:1/-1">${this._reqHtml()}</div></div>`; break;
       case "levels": this._levelsOpen = true; body = `<div class="v2box">${this._levelsHtml()}</div>`; break;
       case "energy": body = this._v2Energy(); break;
       case "devs": body = `<div class="rtabs">${[["dev", "Geräte"], ["radio", "Funk"]].map(([k, l]) => `<button data-a="v2sdev" data-v="${k}" class="${(st.sdev || "dev") === k ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -2416,6 +2546,9 @@ const M = {
       case "v2fundo": this._fedit = null; st.fsaveErr = ""; if (st.flow === "__new") st.flow = null; this._render(); return true;
       case "v2fsave": this._v2SaveFlow(); return true;
       case "v2stab": st.stab = v; this._render(); return true;
+      case "hzday": { const [k, on] = v.split(":"); this._hzSave({ [k]: on === "1" }); return true; }  // 0.15.0
+      case "hzfold": this._setPref(v, !this._pref(v, true)); this._render(); return true;
+      case "hzview": this._setPref("v3HzView", v); this._render(); return true;
       case "v2setup": if (!this._v2Leave() || !this._v2FLeave()) return true; st.tab = "setup"; st.stab = v; st.mel = false; this._render(); return true;
       case "v2sdev": st.sdev = v; this._render(); return true;
       case "v2eundo": st.edraft = null; st.esaveErr = ""; this._render(); return true;
@@ -2769,9 +2902,9 @@ const M = {
     return `<div class="v3exp">
       ${this._foreignHtml(room)}${this._stuckHtml(room)}${this._v2TipsHtml ? this._v2TipsHtml(room) : ""}
       ${this._todayHtml(room)}
-      <div class="week" id="wk-${esc(room.id)}">${this._previews[room.id] ? this._weekHtml(this._previews[room.id]) : `<span></span><span class="hint">Woche wird geladen …</span>`}</div>
-      <div class="histhd"><b>Verlauf</b>${[[24, "24 h"], [72, "3 Tage"], [168, "7 Tage"]].map(([h, n]) => `<button class="seg ${this._histHours === h ? "on" : ""}" data-a="histh" data-v="${h}">${n}</button>`).join("")}</div>
-      <div class="hist" data-room="${esc(room.id)}"></div>
+      ${this._hzFold("v3HzPlan", "Heizplan", this._hzSum(room), `<div class="hzseg">${[["plan", "Wochenplan"], ["next", "Nächste 7 Tage"]].map(([k, n]) => `<button class="seg big ${this._pref("v3HzView", "plan") === k ? "on" : ""}" aria-pressed="${this._pref("v3HzView", "plan") === k}" data-a="hzview" data-v="${k}">${n}</button>`).join("")}</div><div id="hz-${esc(room.id)}">${this._hzBody(room)}</div>`)}
+      ${this._hzFold("v3HzHist", "Verlauf", `jetzt ${num((room.climate || {}).current_temperature)} °`, `<div class="hzseg">${[[24, "24 h"], [72, "3 Tage"], [168, "7 Tage"]].map(([h, n]) => `<button class="seg big ${this._histHours === h ? "on" : ""}" data-a="histh" data-v="${h}">${n}</button>`).join("")}</div>
+      <div class="hist" data-room="${esc(room.id)}"></div>`)}
       ${(() => {  // Gas-Anteil des Raums (wie Raum-Seite UI v2)
         const sh = this._atNow() && this._v2GasShare ? this._v2GasShare(room) : null;
         return sh ? `<div class="hint" style="margin-top:6px" title="Haus-Gas heute, verteilt nach der Heizzeit aller Räume – grobe Schätzung">Gas heute ≈ <b>${num(sh.m3)} m³</b> (≈ ${num(sh.m3 * sh.f, 0)} kWh · ${num(sh.pct, 0)} % des Hauses)</div>` : "";
@@ -2864,7 +2997,7 @@ const M = {
         } else {
           const r = this._data.rooms.find((q) => q.id === st.room);
           if (r) await this._v2SaveRoom(r);
-          if (!st.saveErr) { s3.edit = null; this._previews = {}; if (r) this._loadPreview(r.id); }
+          if (!st.saveErr) { s3.edit = null; this._previews = {}; this._nexts = {}; if (r) this._loadPreview(r.id); }
         }
         this._render(); return true;
       }

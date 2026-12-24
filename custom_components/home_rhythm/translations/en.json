@@ -16,7 +16,9 @@
           "presence_entity": "Presence (e.g. zone.home)",
           "summer_value": "Value for summer (automatic season)",
           "holiday_as": "Heating on public holidays like",
-          "vacation_as": "Heating during 'vacation at home' like"
+          "vacation_as": "Heating during 'vacation at home' (Mon–Fri) like",
+          "christmas_eve_holiday": "Christmas Eve heats like a public holiday",
+          "new_years_eve_holiday": "New Year's Eve heats like a public holiday"
         }
       },
       "energy": {
@@ -68,7 +70,9 @@
           "presence_entity": "Presence (e.g. zone.home)",
           "summer_value": "Value for summer (automatic season)",
           "holiday_as": "Heating on public holidays like",
-          "vacation_as": "Heating during 'vacation at home' like"
+          "vacation_as": "Heating during 'vacation at home' (Mon–Fri) like",
+          "christmas_eve_holiday": "Christmas Eve heats like a public holiday",
+          "new_years_eve_holiday": "New Year's Eve heats like a public holiday"
         }
       },
       "energy": {

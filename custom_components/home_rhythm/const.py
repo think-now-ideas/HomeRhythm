@@ -1,7 +1,7 @@
 """Konstanten für HomeRhythm."""
 
 DOMAIN = "home_rhythm"
-VERSION = "0.14.2"
+VERSION = "0.15.0"
 
 CONF_SEASON_ENTITY = "season_entity"
 CONF_WINTER_VALUES = "winter_values"
@@ -31,7 +31,10 @@ CONF_POWER_PRICE_ENTITY = "power_price_entity"
 CONF_HYSTERESIS = "hysteresis"  # K
 # Heizung: welcher Wochenplan gilt an Feiertagen bzw. bei „Urlaub zu Hause“? "wd" = Mo–Fr, "sa", "so"
 CONF_HOLIDAY_AS = "holiday_as"
-CONF_VACATION_AS = "vacation_as"
+CONF_VACATION_AS = "vacation_as"  # seit 0.15.0 nur noch Mo–Fr; am Wochenende gelten Samstag und Sonntag
+# 0.15.0: Heiligabend / Silvester (Mo–Fr) heizen wie ein Feiertag – beide keine gesetzlichen Feiertage
+CONF_XMAS_EVE = "christmas_eve_holiday"
+CONF_NEW_YEARS_EVE = "new_years_eve_holiday"
 
 DEFAULTS = {
     CONF_SEASON_ENTITY: "",
@@ -60,6 +63,8 @@ DEFAULTS = {
     CONF_HYSTERESIS: 1.0,
     CONF_HOLIDAY_AS: "so",
     CONF_VACATION_AS: "so",
+    CONF_XMAS_EVE: False,
+    CONF_NEW_YEARS_EVE: False,
 }
 
 STORAGE_KEY = f"{DOMAIN}.data"

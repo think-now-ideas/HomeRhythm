@@ -7,8 +7,13 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 DAY_TYPES = ("wd", "sa", "so")
-DAY_TYPE_NAMES = {"wd": "Mo–Fr", "sa": "Samstag", "so": "So / Feiertag"}
-PLAN_NAMES = {"wd": "Werktagsplan", "sa": "Samstagsplan", "so": "Sonntagsplan"}
+# 0.15.0: besondere Tage mit eigener Zeile im Heizplan – Feiertag, Urlaub zu Hause Mo–Fr, Urlaub zu Hause Sa/So
+SPECIAL_TYPES = ("hol", "vw", "ve")
+DAY_TYPE_NAMES = {"wd": "Mo–Fr", "sa": "Samstag", "so": "Sonntag", "hol": "Feiertag", "vw": "Urlaub Mo–Fr", "ve": "Urlaub Sa/So"}
+PLAN_NAMES = {"wd": "Werktagsplan", "sa": "Samstagsplan", "so": "Sonntagsplan", "hol": "eigener Plan", "vw": "eigener Plan", "ve": "eigener Plan"}
+# Woher kommt der Plan eines besonderen Tags? "house" = hausweite Einstellung, "keep" = Samstag bleibt Samstag und
+# Sonntag bleibt Sonntag, "own" = eigene Zeiten in schedule[...], sonst der Plan dieser Zeile. Erster Wert = Standard.
+SPECIAL_LIKES = {"hol": ("house", "own", "wd", "sa", "so"), "vw": ("house", "own", "wd", "sa", "so"), "ve": ("keep", "own", "sa", "so", "vw")}
 
 # Stufen der Heizung. Reihenfolge = Anzeige-Reihenfolge.
 BASE_LEVELS = ("komfort", "absenkung", "nacht", "bad")  # "bad" heißt in der Oberfläche "Booster"
@@ -87,6 +92,7 @@ class Modes:
     away: bool = False
     home_vacation: bool = False
     holiday_today: bool = False
+    holidays: frozenset[str] = frozenset()  # 0.15.0: Feiertage (JJJJ-MM-TT, nur Mo–Fr) rund um den Tag, damit „bis …“ und Vorschau stimmen
     away_temp: float = 16.0
     vacation_label: str = ""
     cooling_season: bool = False  # z. B. Jahreszeit "Heißphase"
@@ -95,7 +101,7 @@ class Modes:
     occasion: str = ""  # z. B. "Weihnachten"
     party_until: datetime | None = None  # Ereignis Party gilt in Party-Räumen bis dahin
     holiday_as: str = "so"  # Feiertag heizt wie: "wd" (Mo–Fr), "sa" oder "so"
-    vacation_as: str = "so"  # Urlaub zu Hause heizt wie: "wd", "sa" oder "so"
+    vacation_as: str = "so"  # Urlaub zu Hause heizt Mo–Fr wie: "wd", "sa" oder "so"
     sunday_all: bool = False  # Raumregel „Sonntagsplan“: jeden Tag Sonntag
     sunday_today: bool = False  # „Heute anders: wie Sonntag“ (nur noch für ältere Aufrufe)
     force_dtype: str | None = None  # „Heute anders: wie Sonntag / wie Mo–Fr“ – dieser Wochenplan …
@@ -201,11 +207,17 @@ def resolve_like(schedule: dict[str, Any], like: dict[str, str]) -> dict[str, An
     return out
 
 
+def normalize_special(like: Any) -> dict[str, str]:
+    """0.15.0: Herkunft der Pläne für Feiertag / Urlaub zu Hause. Unbekanntes oder Fehlendes = Standard."""
+    like = like if isinstance(like, dict) else {}
+    return {k: like[k] if isinstance(like.get(k), str) and like[k] in allowed else allowed[0] for k, allowed in SPECIAL_LIKES.items()}
+
+
 def normalize_schedule(schedule: dict[str, Any] | None) -> dict[str, list[list[Any]]]:
     """Prüft und sortiert Zeitblöcke. Blöcke: [start, ende, stufe]."""
     out: dict[str, list[list[Any]]] = {}
     schedule = schedule or {}
-    for dt in DAY_TYPES:
+    for dt in DAY_TYPES + tuple(k for k in SPECIAL_TYPES if k in schedule):  # eigene Pläne besonderer Tage nur, wenn vorhanden
         blocks = []
         for block in schedule.get(dt, []) or []:
             start, end, level = block[0], block[1], block[2]
@@ -249,16 +261,17 @@ def level_temperature(room: dict[str, Any], level: str) -> float:
 
 
 def _special(day: date, today: date, modes: Modes) -> str | None:
-    """Besonderer Tag? "force" (Sonntagsplan erzwungen), "vac" (Urlaub zu Hause), "hol" (Feiertag) oder None.
+    """Besonderer Tag? "force" (Sonntagsplan erzwungen), "hol" (Feiertag), "vac" (Urlaub zu Hause) oder None.
 
-    Feiertag kennen wir nur für heute (Workday). Urlaub zu Hause gilt jeden Tag.
+    Feiertag vor Urlaub zu Hause – seit 0.15.0 wie bei den Abläufen. Heute entscheidet der Workday-Sensor
+    (holiday_today), andere Tage die Feiertagsliste (holidays).
     """
     if modes.sunday_all or (modes.sunday_today and day == today):
         return "force"
+    if modes.holiday_today if day == today else day.isoformat() in modes.holidays:
+        return "hol"
     if modes.home_vacation:
         return "vac"
-    if modes.holiday_today and day == today:
-        return "hol"
     return None
 
 
@@ -266,21 +279,41 @@ def _holiday_for(day: date, today: date, modes: Modes) -> bool:
     return _special(day, today, modes) is not None
 
 
-def _dtype(day: date, today: date, modes: Modes) -> str:
-    """Welcher Wochenplan gilt? Feiertag / Urlaub zu Hause wie eingestellt (Standard: wie Sonntag)."""
+def day_kind(day: date, today: date, modes: Modes) -> str:
+    """Zeile im Heizplan, die an diesem Tag gilt: wd / sa / so / hol / vw / ve (ohne „wie …“ aufzulösen)."""
+    sp = _special(day, today, modes)
+    if sp == "hol":
+        return "hol"
+    if sp == "vac":
+        return "vw" if day.weekday() < 5 else "ve"
+    return "so" if sp == "force" else day_type_for(day, False)
+
+
+def plan_source(room: dict[str, Any], kind: str, modes: Modes, day: date) -> str:
+    """„wie …“ auflösen: Schlüssel in room["schedule"], dessen Zeiten für diese Zeile gelten."""
+    if kind not in SPECIAL_TYPES:
+        return kind
+    like = normalize_special(room.get("special_like"))[kind]
+    if like == "own":
+        return kind
+    if like == "keep":
+        return day_type_for(day, False)
+    if like == "vw":
+        return plan_source(room, "vw", modes, day)
+    if like == "house":
+        like = modes.holiday_as if kind == "hol" else modes.vacation_as
+    return like if like in DAY_TYPES else "so"
+
+
+def _dtype(room: dict[str, Any], day: date, today: date, modes: Modes) -> str:
+    """Welcher Plan gilt (Schlüssel in schedule)? Feiertag / Urlaub zu Hause wie im Raum bzw. hausweit eingestellt."""
     if modes.force_dtype and modes.force_until is not None and datetime.combine(day, time(0), tzinfo=modes.force_until.tzinfo) < modes.force_until:
         return modes.force_dtype
-    sp = _special(day, today, modes)
-    if sp == "force":
-        return "so"
-    if sp in ("vac", "hol"):
-        as_ = modes.vacation_as if sp == "vac" else modes.holiday_as
-        return as_ if as_ in DAY_TYPES else "so"
-    return day_type_for(day, False)
+    return plan_source(room, day_kind(day, today, modes), modes, day)
 
 
 def _plan_at(room: dict[str, Any], when: datetime, today: date, modes: Modes) -> str:
-    return plan_level(room, _dtype(when.date(), today, modes), when.hour * 60 + when.minute)
+    return plan_level(room, _dtype(room, when.date(), today, modes), when.hour * 60 + when.minute)
 
 
 def next_plan_change(
@@ -292,7 +325,7 @@ def next_plan_change(
     sched = room.get("schedule", {})
     for offset in range(horizon_days):
         day = today + timedelta(days=offset)
-        dtype = _dtype(day, today, modes)
+        dtype = _dtype(room, day, today, modes)
         cands = {0}
         for start, end, _lvl in sched.get(dtype, []):
             cands.add(parse_hm(start))
@@ -484,7 +517,7 @@ def evaluate(
     today = today or now.date()
     special = _special(now.date(), today, modes)
     holiday = special is not None or bool(modes.force_dtype)
-    dtype = _dtype(now.date(), today, modes)
+    dtype = _dtype(room, now.date(), today, modes)
     level = plan_level(room, dtype, now.hour * 60 + now.minute)
     until, nxt = next_plan_change(room, now, modes) if with_until else (None, None)
     if modes.force_dtype and modes.force_until and (until is None or until > modes.force_until):
@@ -526,12 +559,48 @@ def week_preview(
         days.append(
             {
                 "date": day.isoformat(),
-                "day_type": _dtype(day, now.date(), modes),
+                "day_type": _dtype(room, day, now.date(), modes),
                 "today": day == now.date(),
                 "slots": slots,
             }
         )
     return days
+
+
+def next_days(
+    room: dict[str, Any],
+    modes: Modes,
+    now: datetime,
+    manual: Manual | None = None,
+    cooling: bool = False,
+    override: Today | None = None,
+    count: int = 7,
+) -> list[dict[str, Any]]:
+    """0.15.0: Was ab heute wirklich gilt (alle Regeln), je Tag 96 Viertelstunden.
+
+    kind: Zeile im Heizplan (wd/sa/so/hol/vw/ve) oder season / away / today / rule, wenn der Wochenplan an dem Tag
+    ganz oder teilweise nicht gilt; why nennt dann den Grund.
+    """
+    today = now.date()
+    out = []
+    for i in range(count):
+        day = today + timedelta(days=i)
+        slots, results = [], []
+        for q in range(96):
+            t = datetime.combine(day, time(q // 4, q % 4 * 15 + 7), tzinfo=now.tzinfo)
+            later = t >= now
+            args = (room, modes if later else replace(modes, party_until=None), t, manual if i == 0 and later else None)
+            r = (evaluate_cooling if cooling else evaluate)(*args, with_until=False, today=today, override=override if later else None)
+            slots.append(r.level)
+            if later or i:
+                results.append(r)
+        kind, why = day_kind(day, today, modes), None
+        special = next((r for r in results if r.rule in (RULE_SEASON, RULE_AWAY, RULE_TODAY, RULE_PARTY, RULE_ROOM)), None)
+        if special is not None:
+            kind = {RULE_SEASON: "season", RULE_AWAY: "away", RULE_ROOM: "rule"}.get(special.rule, "today")
+            why = special.reason
+        out.append({"date": day.isoformat(), "today": i == 0, "kind": kind, "why": why, "slots": slots})
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -674,7 +743,7 @@ def normalize_cooling(cfg: Any) -> dict[str, Any]:
 def _cool_level(room: dict[str, Any], modes: Modes, when: datetime, today: date) -> tuple[str, float | None, str, str]:
     cfg = cooling_config(room)
     holiday = _holiday_for(when.date(), today, modes)
-    plan = plan_level(room, _dtype(when.date(), today, modes), when.hour * 60 + when.minute)
+    plan = plan_level(room, _dtype(room, when.date(), today, modes), when.hour * 60 + when.minute)
     rule = RULE_HOLIDAY if holiday else RULE_PLAN
     minute = when.hour * 60 + when.minute
     if plan in COOL_USE:

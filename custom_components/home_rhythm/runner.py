@@ -69,7 +69,7 @@ class FlowRunner:
         self._unsubs: list[CALLBACK_TYPE] = []
         self._trigger_unsub: CALLBACK_TYPE | None = None
         self._last_minute: datetime | None = None
-        self._holidays: dict[int, Any] = {}
+        self._holidays: dict[tuple[int, str, str | None], Any] = {}
         self.native_error: str | None = None
         self._sim: dict[str, Any] | None = None  # nur während simulate(): Hausmodi „so tun als ob“
         self._cache: dict[Any, Any] | None = None  # Zwischenspeicher während einer Berechnung (snapshot, Tick …)
@@ -210,19 +210,26 @@ class FlowRunner:
                 return False
         return True
 
+    def preload_holidays(self) -> None:
+        """Feiertagslisten vorab laden (im Import-Thread): Das Paket lädt je Land ein Modul nach, das soll HA nicht aufhalten."""
+        today = dt_util.now().date()
+        for year in (today.year, today.year + 1):
+            self.holiday_name(date(year, 1, 1))
+
     def holiday_name(self, day: date) -> str | None:
         """Feiertag aus der Konfiguration des Workday-Sensors (Land/Region), falls ermittelbar."""
         try:
-            import holidays  # noqa: PLC0415 – kommt mit der Workday-Integration
+            entries = self.hass.config_entries.async_entries("workday")
+            if not entries:
+                return None  # ohne Workday keine Feiertage (so steht es auch in der Kachel „Voraussetzungen“)
+            conf = {**entries[0].data, **entries[0].options}
+            country, subdiv = conf.get("country") or "DE", conf.get("province") or None
+            key = (day.year, country, subdiv)  # 0.15.0: Land/Region im Schlüssel, damit eine Änderung in Workday sofort zählt
+            if key not in self._holidays:
+                import holidays  # noqa: PLC0415 – kommt mit der Workday-Integration
 
-            if day.year not in self._holidays:
-                entries = self.hass.config_entries.async_entries("workday")
-                if not entries:
-                    return None  # ohne Workday keine Feiertage (so steht es auch in der Kachel „Voraussetzungen“)
-                conf = {**entries[0].data, **entries[0].options}
-                country, subdiv = conf.get("country") or "DE", conf.get("province") or None
-                self._holidays[day.year] = holidays.country_holidays(country, subdiv=subdiv, years=day.year, language="de")
-            return self._holidays[day.year].get(day)
+                self._holidays[key] = holidays.country_holidays(country, subdiv=subdiv, years=day.year, language="de")
+            return self._holidays[key].get(day)
         except Exception:  # noqa: BLE001 – ohne holidays-Paket einfach keine Feiertage für andere Tage
             return None
 
@@ -1378,12 +1385,13 @@ class FlowRunner:
                 nx = next(((m, txt) for m, txt in evs if m > q * 15), None)
                 f_out.append([None if st == "none" else st, nx[0] if nx else None, nx[1] if nx else None])
             slots.append({"r": r_out, "f": f_out})
-        return {"date": day.isoformat(), "level_names": E.LEVEL_NAMES, "rooms": rooms, "flows": flows, "slots": slots,
+        return {"date": day.isoformat(), "heat_kind": E.day_kind(day, day, m_day), "level_names": E.LEVEL_NAMES, "rooms": rooms, "flows": flows, "slots": slots,
                 "holiday": self.holiday_name(day) or ("angenommen" if assume.get("holiday") == "1" else None), "workday": ctx.workday}
 
     def _day_modes(self, day: date, ctx: F.Ctx, assume: dict[str, Any]) -> E.Modes:
         modes = self.ctrl.modes_assumed(assume)
-        return replace(modes, holiday_today=(not ctx.workday and day.weekday() < 5) or assume.get("holiday") == "1",
+        # 0.15.0: nicht aus ctx.workday ableiten – „Urlaub zu Hause“ gilt dort auch als frei, ist aber kein Feiertag
+        return replace(modes, holiday_today=self.ctrl.heat_holiday(day) or assume.get("holiday") == "1", holidays=self.ctrl.holidays_around(day),
                        occasion="Weihnachten" if ctx.christmas else "", party_until=None)
 
     def _at(self, day: date, minute: int, assume: dict[str, Any]) -> dict[str, Any]:

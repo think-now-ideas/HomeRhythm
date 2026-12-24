@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.15.0
+- **Heizung: eigene Zeilen für Feiertag und Urlaub zu Hause** – wie bei den Abläufen (UI v3/v2: Raum bearbeiten → Plan → „An besonderen Tagen“).
+  - **Feiertag** und **Urlaub Mo–Fr:** Haus-Standard (wie bisher), wie Mo–Fr / Samstag / Sonntag oder **eigener Plan**.
+  - **Urlaub Sa/So:** unverändert (Samstag wie Samstag, Sonntag wie Sonntag), wie ein anderer Tag oder eigener Plan.
+- **Aufgeklappter Raum in UI v3: „Wochenplan“ oder „Nächste 7 Tage“.** Der Wochenplan zeigt Mo–So und darunter die besonderen Tage; der rote Strich steht in der Zeile, die heute gilt. „Nächste 7 Tage“ zeigt mit Datum, was wirklich geheizt wird (Feiertag, Urlaub, Ausnahmen, Raumregeln).
+- **Heizplan und Verlauf einklappbar**; zugeklappt bleibt eine Kurzzeile. Anfangs offen, gemerkt je Gerät.
+- **Einrichtung → Hausmodi: „Heizplan an Feiertagen und im Urlaub“** – hausweiter Standard direkt in der Karte. Neu: **Heiligabend** und **Silvester** heizen auf Wunsch wie ein Feiertag (Standard aus, nur Heizung).
+- **Behoben: Die Heizung kannte Feiertage erst am Tag selbst.** Die Woche zeigte deshalb am Vortag noch den Werktagsplan, und „bis …, dann …“ sowie Hand-Änderungen „bis zum nächsten Wechsel“ rechneten am Vorabend mit dem falschen Plan. Jetzt zählt die Feiertagsliste der Workday-Integration im Voraus. In Workday selbst eingetragene Zusatz-Feiertage gelten weiter erst am Tag selbst.
+- **Geändertes Verhalten:**
+  - **Urlaub zu Hause am Samstag** heizt nach dem Samstagsplan (vorher wie der Urlaub an Werktagen, meist Sonntagsplan).
+  - **Feiertag im Urlaub zu Hause:** Der Feiertag hat Vorrang (vorher der Urlaub) – wie bei den Abläufen.
+
 ## 0.14.2
 - **Behoben: Drehen am Thermostat wurde nach einem Funk-Aussetzer ignoriert** und nach etwa 10 Minuten wieder auf den vorherigen Wert gestellt (z. B. vormittags 20 °, abends zurück auf 18 ° → sprang auf 20 °).
   - War das Thermostat kurz nicht erreichbar, galt danach 3 Minuten lang jede Änderung als Echo eines eigenen Befehls – auch wenn gar keiner gesendet war. Dasselbe konnte nach dem Speichern eines Raums passieren. Jetzt zählt sie sofort als Hand-Änderung.

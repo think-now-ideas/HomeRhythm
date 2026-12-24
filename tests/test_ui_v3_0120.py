@@ -53,7 +53,7 @@ async def test_v3_expand_and_edit_mode(state, server):
         await _v3(pg, snap)
         await pg.evaluate("q('.v3r[data-v^=\"r:\"]').click()")
         await asyncio.sleep(0.3)
-        assert await pg.evaluate("!!q('.v3exp .histhd') && !!q('[data-a=v3edit]')")
+        assert await pg.evaluate("!!q('.v3exp [data-a=hzfold][data-v=v3HzHist]') && !!q('.v3exp .hist') && !!q('[data-a=v3edit]')")
         await pg.evaluate("q('[data-a=v3edit]').click()")
         await asyncio.sleep(0.3)
         t = await _txt(pg)
