@@ -223,7 +223,9 @@ class FlowRunner:
             if not entries:
                 return None  # ohne Workday keine Feiertage (so steht es auch in der Kachel „Voraussetzungen“)
             conf = {**entries[0].data, **entries[0].options}
-            country, subdiv = conf.get("country") or "DE", conf.get("province") or None
+            # 0.15.1: Seit HA 2026.12 liegt das Bundesland unter „country_settings“, vorher direkt in den Optionen
+            region = conf.get("country_settings") or {}
+            country, subdiv = conf.get("country") or "DE", region.get("province") or conf.get("province") or None
             key = (day.year, country, subdiv)  # 0.15.0: Land/Region im Schlüssel, damit eine Änderung in Workday sofort zählt
             if key not in self._holidays:
                 import holidays  # noqa: PLC0415 – kommt mit der Workday-Integration

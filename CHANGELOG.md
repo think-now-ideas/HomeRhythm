@@ -1,5 +1,8 @@
 # Änderungen
 
+## 0.15.1
+- **Behoben: Regionale Feiertage fehlten in der Vorschau unter Home Assistant 2026.12.** Die Workday-Integration speichert das Bundesland dort an anderer Stelle; HomeRhythm kannte im Voraus nur noch bundesweite Feiertage (z. B. ohne Fronleichnam). Betraf Heizung und Abläufe. Am Feiertag selbst war es richtig, dann entscheidet der Workday-Sensor.
+
 ## 0.15.0
 - **Heizung: eigene Zeilen für Feiertag und Urlaub zu Hause** – wie bei den Abläufen (UI v3/v2: Raum bearbeiten → Plan → „An besonderen Tagen“).
   - **Feiertag** und **Urlaub Mo–Fr:** Haus-Standard (wie bisher), wie Mo–Fr / Samstag / Sonntag oder **eigener Plan**.

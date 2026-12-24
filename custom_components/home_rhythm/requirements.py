@@ -94,7 +94,7 @@ def suggest(hass: HomeAssistant) -> dict[str, str]:
 def _workday_detail(hass: HomeAssistant) -> str:
     for entry in hass.config_entries.async_entries("workday"):
         conf = {**entry.data, **entry.options}
-        country, prov = conf.get("country") or "", conf.get("province") or ""
+        country, prov = conf.get("country") or "", (conf.get("country_settings") or {}).get("province") or conf.get("province") or ""  # 0.15.1: neu ab HA 2026.12
         return " ".join(x for x in (country, prov) if x)
     return ""
 

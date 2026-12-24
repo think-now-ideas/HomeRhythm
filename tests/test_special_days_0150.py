@@ -1,4 +1,6 @@
 """0.15.0: Heizplan an Feiertagen und bei „Urlaub zu Hause“ – eigene Zeilen, Feiertage im Voraus, Heiligabend/Silvester."""
+import sys
+import types
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -152,3 +154,15 @@ async def test_days_save_admin_only_and_strict(hass, setup, hass_ws_client, hass
     for i, bad in enumerate(({"holiday_as": "x"}, {"away_temp": 5}, {"christmas_eve_holiday": "ja"}), 1):
         await ws.send_json({"id": i, "type": "home_rhythm/days/save", **bad})
         assert not (await ws.receive_json())["success"]
+
+
+@pytest.mark.parametrize("options", [{"country": "DE", "province": "NW"}, {"country": "DE", "country_settings": {"province": "NW", "language": "de"}}])
+async def test_province_old_and_new_workday_format(hass, setup, monkeypatch, options):
+    """0.15.1: Bundesland vor und ab HA 2026.12 (dort in „country_settings“)."""
+    ctrl, _, _ = setup
+    seen = []
+    fake = types.SimpleNamespace(country_holidays=lambda country, subdiv, years, language: seen.append((country, subdiv, years)) or {date(2027, 5, 27): "Fronleichnam"})
+    monkeypatch.setitem(sys.modules, "holidays", fake)
+    MockConfigEntry(domain="workday", options=options).add_to_hass(hass)
+    assert ctrl.runner.holiday_name(date(2027, 5, 27)) == "Fronleichnam"
+    assert seen == [("DE", "NW", 2027)]
