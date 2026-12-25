@@ -429,7 +429,7 @@ class FlowRunner:
         self._hand_clear(fid)  # ein Schaltpunkt beendet jede Hand-Bedienung (auch „nach X wieder aus“)
         context = self.ctrl.own_context()
         done, skipped, failed = 0, 0, []
-        targets = []
+        targets, lost = [], []  # lost: nicht erreicht – wird nicht wiederholt, der Fehler bleibt deshalb stehen
         for eid in self.resolve(flow):
             if eid in used:
                 continue
@@ -438,6 +438,7 @@ class FlowRunner:
             st = self.hass.states.get(eid)
             if st is None or st.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
                 failed.append(self.ctrl._name(eid))  # noqa: SLF001
+                lost.append((eid, pos))
                 continue
             if point.get("only_needed") and not force and self._target_reached(eid, point["action"], pos):
                 skipped += 1
@@ -448,35 +449,46 @@ class FlowRunner:
                 targets.append((eid, pos))
             except Exception as err:  # noqa: BLE001 – ein Gerät darf die anderen nicht blockieren
                 failed.append(self.ctrl._name(eid))  # noqa: SLF001
+                lost.append((eid, pos))
                 _LOGGER.warning("HomeRhythm: %s konnte %s nicht schalten: %s", flow["name"], eid, err)
         act = F.ACTION_NAMES[point["action"]] + (f" {point.get('position')} %" if point["action"] == "position" else "")
         text = f"{act}: {done} geschaltet" + (f", {skipped} standen schon so" if skipped else "") + (f" – nicht erreicht: {', '.join(failed)}" if failed else "")
         self._log(fid, "bad" if failed else "ok", text)
         if point.get("verify") and targets:
-            self._schedule_verify(fid, point, targets, 1)
+            self._schedule_verify(fid, point, targets, 1, lost)
 
-    def _schedule_verify(self, fid: str, point: dict[str, Any], targets: list[tuple[str, int | None]], attempt: int) -> None:
+    def _schedule_verify(self, fid: str, point: dict[str, Any], targets: list[tuple[str, int | None]], attempt: int,
+                         lost: list[tuple[str, int | None]] | None = None) -> None:
         handles = self._verify_unsubs.setdefault(fid, [])
 
         @callback
         def _later(_now: datetime) -> None:
             if unsub in handles:
                 handles.remove(unsub)
-            self.hass.async_create_background_task(self._verify(fid, point, targets, attempt), f"home_rhythm_verify_{fid}")
+            self.hass.async_create_background_task(self._verify(fid, point, targets, attempt, lost), f"home_rhythm_verify_{fid}")
 
         unsub = async_call_later(self.hass, VERIFY_AFTER, _later)
         handles.append(unsub)
 
-    async def _verify(self, fid: str, point: dict[str, Any], targets: list[tuple[str, int | None]], attempt: int) -> None:
+    async def _verify(self, fid: str, point: dict[str, Any], targets: list[tuple[str, int | None]], attempt: int,
+                         lost: list[tuple[str, int | None]] | None = None) -> None:
         flow = self.flows.get(fid)
         if self.stopped or not flow or not flow["enabled"] or point not in flow.get("points", []):
             return  # Zeitplan gelöscht, ausgeschaltet oder geändert – alte Nachprüfung verfällt
         missing = [(e, p) for e, p in targets if not self._target_reached(e, point["action"], p)]
+        # beim Schalten nicht erreichte Geräte, die immer noch nicht stimmen: dann bleibt es ein Fehler (0.15.2)
+        still = ", ".join(self.ctrl._name(e) for e, p in lost or [] if not self._target_reached(e, point["action"], p))  # noqa: SLF001
+        tail = f" – nicht erreicht: {still}" if still else ""
         if not missing:
+            if attempt > 1:  # eine Wiederholung hat geholfen → sagen, sonst bliebe die letzte Meldung stehen (0.15.2)
+                names = ", ".join(self.ctrl._name(e) for e, _ in targets)  # noqa: SLF001
+                self._log(fid, "bad" if still else "ok", f"{names} im {attempt}. Versuch {F.ACTION_NAMES[point['action']]}{tail}")
+                self.ctrl.schedule_save()
+                self._notify()
             return
         names = ", ".join(self.ctrl._name(e) for e, _ in missing)  # noqa: SLF001
         if attempt > VERIFY_TRIES:
-            self._log(fid, "bad", f"Nachprüfung: {names} weiterhin nicht {F.ACTION_NAMES[point['action']]} – aufgegeben")
+            self._log(fid, "bad", f"Nachprüfung: {names} weiterhin nicht {F.ACTION_NAMES[point['action']]} – aufgegeben{tail}")
         else:
             context = self.ctrl.own_context()
             for eid, pos in missing:
@@ -484,8 +496,9 @@ class FlowRunner:
                     await self._switch(eid, point["action"], pos, point.get("brightness"), context)
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.warning("HomeRhythm: erneutes Schalten von %s fehlgeschlagen: %s", eid, err)
-            self._log(fid, "bad", f"Nachprüfung: {names} nicht wie geplant – Versuch {attempt + 1}")
-            self._schedule_verify(fid, point, missing, attempt + 1)
+            # „retry“ = noch kein Fehler, es wird weiter versucht (0.15.2)
+            self._log(fid, "bad" if still else "retry", f"Nachprüfung: {names} nicht wie geplant – Versuch {attempt + 1}{tail}")
+            self._schedule_verify(fid, point, missing, attempt + 1, lost)
         self.ctrl.schedule_save()
         self._notify()
 

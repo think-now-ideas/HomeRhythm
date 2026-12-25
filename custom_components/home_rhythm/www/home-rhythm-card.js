@@ -1,6 +1,6 @@
 /* HomeRhythm – Karte für Home Assistant (ohne Build-Schritt, ohne Abhängigkeiten). */
 (() => {
-  const VERSION = "0.15.1";
+  const VERSION = "0.15.2";
   // 0.10.0: Adresse dieser Datei – daneben liegt home-rhythm-v2.js (UI v2), die bei Bedarf nachgeladen wird.
   const SCRIPT_URL = (document.currentScript && document.currentScript.src) || `${location.origin}/home_rhythm/home-rhythm-card.js`;
   let V2_LOAD = null;  // Promise des Nachladens (einmal je Seite)
@@ -2946,7 +2946,7 @@
 
     _logHtml(it) {
       if (!(it.log || []).length) return `<div class="flog hint">Noch nichts geschaltet.</div>`;
-      return `<div class="flog">${it.log.map((l) => `<div><span class="${l.kind === "bad" ? "bad" : l.kind === "ok" ? "ok" : "hint"}">${l.kind === "bad" ? "⚠" : l.kind === "ok" ? "✓" : "·"}</span> <b>${esc(fmtTime(l.at))}</b> ${esc(l.text)}</div>`).join("")}</div>`;
+      return `<div class="flog">${it.log.map((l) => `<div><span class="${l.kind === "bad" ? "bad" : l.kind === "ok" ? "ok" : "hint"}">${l.kind === "bad" ? "⚠" : l.kind === "ok" ? "✓" : l.kind === "retry" ? "↻" : "·"}</span> <b>${esc(fmtTime(l.at))}</b> ${esc(l.text)}</div>`).join("")}</div>`;
     }
 
     _flowActions(it) {

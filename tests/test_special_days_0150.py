@@ -132,8 +132,9 @@ async def test_controller_holidays_and_christmas_eve(hass, setup, monkeypatch, f
     assert modes["holiday_name"] == "Heiligabend" and modes["xmas_eve"] and not modes["new_years_eve"]
 
 
-async def test_vacation_at_home_is_no_holiday_in_preview(hass, setup, monkeypatch):
+async def test_vacation_at_home_is_no_holiday_in_preview(hass, setup, monkeypatch, freezer):
     """Vorschau (Zeitregler, „Heute“): Urlaub zu Hause gilt bei Abläufen als frei, ist aber kein Feiertag."""
+    freezer.move_to("2026-12-20 12:00:00+00:00")  # am 25.12. selbst entscheidet der Workday-Sensor, nicht die Feiertagsliste
     ctrl, rid, _ = setup
     await _workday(hass, ctrl, monkeypatch, {"2026-12-25": "1. Weihnachtstag"})
     kinds = {d: ctrl.runner.day_states(date.fromisoformat(d), {"vacation": "Urlaub zu Hause"})["heat_kind"] for d in ("2026-12-25", "2026-12-26", "2026-12-28")}

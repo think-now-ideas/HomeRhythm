@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.15.2
+- **Behoben: Das Etikett „Fehler“ blieb an einem Ablauf stehen, obwohl die Wiederholung geklappt hatte** (bei „Nachprüfen und wiederholen“). Klappt der 2. oder 3. Versuch, steht das jetzt im Protokoll („Rollladen Küche im 2. Versuch geöffnet“) und das Etikett verschwindet.
+- **„wird wiederholt“ statt „Fehler“**, solange HomeRhythm es noch versucht. Rot wird es erst, wenn es aufgibt oder ein Gerät nicht erreichbar ist.
+- **UI v3: Der Grund steht direkt in der Zeile**, auch zugeklappt. Ein Gerät, das nur nicht reagiert hat, erscheint dort und in den Ablauf-Karten nicht mehr als „von Hand“. Fehler im Protokoll sind rot.
+
 ## 0.15.1
 - **Behoben: Regionale Feiertage fehlten in der Vorschau unter Home Assistant 2026.12.** Die Workday-Integration speichert das Bundesland dort an anderer Stelle; HomeRhythm kannte im Voraus nur noch bundesweite Feiertage (z. B. ohne Fronleichnam). Betraf Heizung und Abläufe. Am Feiertag selbst war es richtig, dann entscheidet der Workday-Sensor.
 
